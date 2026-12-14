@@ -87,7 +87,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Availability & Clinic Settings</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Availability & Clinic Settings</h1>
         <p className="text-sm text-slate-600">Control your weekly consultation calendar, booking slots, and fee configuration.</p>
       </div>
 
@@ -101,7 +101,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
       <form onSubmit={handleSave} className="space-y-6">
         
         {/* Weekly Working Days */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Calendar className="w-5 h-5 text-teal-600" />
             <span>Weekly Consultation Days</span>
@@ -116,7 +116,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
                   key={d.num}
                   type="button"
                   onClick={() => handleDayToggle(d.num)}
-                  className={`p-3 rounded-2xl border text-xs font-bold transition-all text-center ${
+                  className={`p-3 rounded-lg border text-xs font-bold transition-all text-center ${
                     active
                       ? 'border-teal-600 bg-teal-50 text-teal-800 ring-2 ring-teal-500/20'
                       : 'border-slate-200 text-slate-400 bg-slate-50 hover:bg-slate-100'
@@ -131,7 +131,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
         </div>
 
         {/* Working Hours & Slot Duration */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-6">
+        <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-6">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Clock className="w-5 h-5 text-teal-600" />
             <span>Working Hours & Interval Setup</span>
@@ -188,7 +188,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
         </div>
 
         {/* Consultation Fee */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-teal-600" />
             <span>Consultation Pricing</span>
@@ -216,7 +216,7 @@ export const AvailabilitySettingsPage: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-2 shadow-md shadow-teal-600/20 transition-all disabled:opacity-50"
+            className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-2 shadow-md  transition-all disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'Saving Settings...' : 'Save Availability Settings'}</span>

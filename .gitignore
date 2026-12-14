@@ -83,3 +83,23 @@ Desktop.ini
 *.tar.gz
 .remesh/
 .sass-cache/
+
+# Browser test output
+/test-results/
+/playwright-report/
+
+# Local working notes and superseded screenshots
+/AGENTS.md
+/PROJECT_GUIDE.md
+/docs/PROJECT_AUDIT.md
+/docs/IMPLEMENTATION_*.md
+/docs/SCREENSHOTS.md
+/docs/screenshots/before/
+
+# Local configuration and database backups
+.env.*
+!.env.example
+*.dump
+*.age
+*.sqlite-wal
+*.sqlite-shm

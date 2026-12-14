@@ -51,7 +51,7 @@ export const PrescriptionsPage: React.FC = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Digital Prescriptions</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Digital Prescriptions</h1>
         <p className="text-sm text-slate-600">Access verified electronic prescriptions issued by your attending physicians.</p>
       </div>
 
@@ -61,7 +61,7 @@ export const PrescriptionsPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading prescriptions...</p>
         </div>
       ) : prescriptions.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-3">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-3">
           <FileText className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No prescriptions found</h3>
           <p className="text-xs text-slate-500">
@@ -73,7 +73,7 @@ export const PrescriptionsPage: React.FC = () => {
           {prescriptions.map((rx) => (
             <div
               key={rx.id}
-              className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all space-y-6"
+              className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all space-y-6"
             >
               {/* Rx Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -115,7 +115,7 @@ export const PrescriptionsPage: React.FC = () => {
                   {rx.items.map((item) => (
                     <div
                       key={item.id}
-                      className="p-4 rounded-2xl bg-slate-50/70 border border-slate-100 space-y-2"
+                      className="p-4 rounded-lg bg-slate-50/70 border border-slate-100 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-bold text-slate-900 text-sm">{item.medicationName}</span>
@@ -138,7 +138,7 @@ export const PrescriptionsPage: React.FC = () => {
 
               {/* Advice */}
               {rx.advice && (
-                <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-100 text-xs text-amber-900 space-y-1">
+                <div className="p-4 rounded-lg bg-amber-50/60 border border-amber-100 text-xs text-amber-900 space-y-1">
                   <span className="font-bold block">Physician Clinical Advice</span>
                   <p className="leading-relaxed">{rx.advice}</p>
                 </div>
@@ -159,16 +159,16 @@ export const PrescriptionsPage: React.FC = () => {
           <div className="space-y-6 printable-rx">
             
             {/* Formal Header */}
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 flex justify-between items-start">
+            <div className="p-6 rounded-lg bg-slate-50 border border-slate-200 flex justify-between items-start">
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900">{selectedRx.doctor.user.name}</h2>
+                <h2 className="text-lg font-semibold text-slate-900">{selectedRx.doctor.user.name}</h2>
                 <p className="text-xs text-teal-700 font-bold">{selectedRx.doctor.specialization}</p>
                 <p className="text-[11px] text-slate-500">{selectedRx.doctor.qualifications}</p>
                 <p className="text-[10px] text-slate-400 mt-1">Medical Council Reg: {selectedRx.doctor.regNumber}</p>
               </div>
 
               <div className="text-right">
-                <span className="text-2xl font-black text-teal-600 font-serif">℞</span>
+                <span className="text-2xl font-semibold text-teal-600 font-serif">℞</span>
                 <span className="text-[11px] font-mono font-bold block text-slate-700">{selectedRx.referenceNo}</span>
                 <span className="text-[10px] text-slate-400">Date: {new Date(selectedRx.issuedAt).toLocaleDateString()}</span>
               </div>
@@ -183,13 +183,13 @@ export const PrescriptionsPage: React.FC = () => {
               <div>
                 <span className="text-slate-400 block text-[10px]">Blood Group & Gender</span>
                 <span className="font-semibold text-slate-800">
-                  {selectedRx.patient.bloodGroup || 'O+'} • {selectedRx.patient.gender || 'Not specified'}
+                  {selectedRx.patient.bloodGroup || 'Not recorded'} • {selectedRx.patient.gender || 'Not specified'}
                 </span>
               </div>
             </div>
 
             {/* Medications Table */}
-            <div className="border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                   <tr>

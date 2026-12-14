@@ -166,7 +166,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Prescription Management</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Prescription Management</h1>
         <p className="text-sm text-slate-600">Draft, issue, and archive official digital prescriptions with full clinical itemization.</p>
       </div>
 
@@ -174,7 +174,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
         
         {/* Prescription Form */}
         <div className="lg:col-span-7">
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-6">
+          <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-6">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Pill className="w-5 h-5 text-teal-600" />
               <h2 className="text-base font-bold text-slate-900">Issue New Digital Prescription</h2>
@@ -233,7 +233,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
                   {items.map((item, index) => (
                     <div
                       key={index}
-                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 relative"
+                      className="p-4 rounded-lg bg-slate-50 border border-slate-200/80 space-y-3 relative"
                     >
                       <div className="flex justify-between items-center">
                         <span className="text-xs font-bold text-slate-500">Medication #{index + 1}</span>
@@ -331,7 +331,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-md shadow-teal-600/30 transition-all disabled:opacity-50"
+                  className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-md  transition-all disabled:opacity-50"
                 >
                   {submitting ? 'Generating Digital Rx...' : 'Sign & Issue Prescription'}
                 </button>
@@ -342,7 +342,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
 
         {/* Issued Prescriptions List */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+          <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
             <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100 flex items-center justify-between">
               <span>Past Issued Prescriptions</span>
               <span className="text-xs text-teal-600 font-semibold">{prescriptions.length} Records</span>
@@ -357,7 +357,7 @@ export const DoctorPrescriptionsPage: React.FC = () => {
                 {prescriptions.map((rx) => (
                   <div
                     key={rx.id}
-                    className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-2 hover:bg-slate-100/70 transition-colors"
+                    className="p-4 rounded-lg bg-slate-50 border border-slate-100 space-y-2 hover:bg-slate-100/70 transition-colors"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs font-bold text-teal-800 bg-teal-100/70 px-2 py-0.5 rounded">

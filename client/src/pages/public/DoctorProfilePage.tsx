@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { Avatar } from '../../components/common/Avatar';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ShieldCheck, 
@@ -15,6 +16,8 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import { DoctorProfile } from '../../types';
+import { WaitlistRequest } from '../../features/appointments/Waitlist';
+import { useAppointmentSlots, useBookAppointment } from '../../features/appointments/queries';
 import { useAuth } from '../../context/AuthContext';
 
 export const DoctorProfilePage: React.FC = () => {
@@ -27,11 +30,14 @@ export const DoctorProfilePage: React.FC = () => {
 
   // Slot booking state
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [availableSlots, setAvailableSlots] = useState<{ time: string; available: boolean }[]>([]);
+  const { data: slotData } = useAppointmentSlots(id, selectedDate);
+  const availableSlots = slotData?.slots ?? [];
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [consultationType, setConsultationType] = useState<'VIDEO' | 'AUDIO' | 'CLINIC'>('VIDEO');
   const [symptoms, setSymptoms] = useState<string>('');
-  const [bookingLoading, setBookingLoading] = useState<boolean>(false);
+  const booking = useBookAppointment(user?.id);
+  const retry = useRef<{ payload: string; key: string } | null>(null);
+  const bookingLoading = booking.isPending;
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<boolean>(false);
 
@@ -52,22 +58,7 @@ export const DoctorProfilePage: React.FC = () => {
     if (id) fetchDoctor();
   }, [id]);
 
-  useEffect(() => {
-    if (!id || !selectedDate) return;
-    const fetchSlots = async () => {
-      try {
-        const res = await fetch(`/api/doctors/${id}/slots?date=${selectedDate}`);
-        if (res.ok) {
-          const data = await res.json();
-          setAvailableSlots(data.slots || []);
-          setSelectedSlot(null);
-        }
-      } catch (err) {
-        console.error('Failed to fetch slots:', err);
-      }
-    };
-    fetchSlots();
-  }, [id, selectedDate]);
+  useEffect(() => setSelectedSlot(null), [id, selectedDate]);
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,40 +71,23 @@ export const DoctorProfilePage: React.FC = () => {
       return;
     }
 
-    setBookingLoading(true);
     setBookingError(null);
 
     try {
-      const token = localStorage.getItem('mediconnect_token');
-      const dateTime = `${selectedDate}T${selectedSlot}:00`;
-
-      const res = await fetch('/api/appointments', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          doctorId: id,
-          dateTime,
-          consultationType,
-          symptoms,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to book appointment');
-      }
+      const doctorId = id;
+      if (!doctorId) return;
+      const input = { doctorId, dateTime: `${selectedDate}T${selectedSlot}:00`, consultationType, symptoms };
+      const payload = JSON.stringify([user.id, input]);
+      if (retry.current?.payload !== payload) retry.current = { payload, key: crypto.randomUUID() };
+      await booking.mutateAsync({ ...input, requestKey: retry.current.key });
+      retry.current = null;
 
       setBookingSuccess(true);
       setTimeout(() => {
         navigate('/patient/appointments');
       }, 1500);
-    } catch (err: any) {
-      setBookingError(err.message);
-    } finally {
-      setBookingLoading(false);
+    } catch (err) {
+      setBookingError(err instanceof Error ? err.message : 'Failed to book appointment');
     }
   };
 
@@ -153,17 +127,17 @@ export const DoctorProfilePage: React.FC = () => {
         <div className="lg:col-span-7 space-y-6">
           
           {/* Header Card */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-6">
+          <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-6">
             <div className="flex flex-col sm:flex-row gap-6 items-start sm:items-center">
-              <img
-                src={doctor.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(doctor.user.name)}&background=0D9488&color=fff`}
+              <Avatar
+                src={doctor.user.avatar}
                 alt={doctor.user.name}
-                className="w-24 h-24 rounded-3xl object-cover ring-4 ring-teal-500/20 shadow-md"
+                className="w-24 h-24 rounded-xl object-cover ring-4 ring-teal-500/20 shadow-md"
               />
               <div className="space-y-1.5 flex-1">
                 <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-extrabold text-slate-900">{doctor.user.name}</h1>
-                  <span title="Board-Verified Practitioner">
+                  <h1 className="text-2xl font-semibold text-slate-900">{doctor.user.name}</h1>
+                  <span title="Verified profile">
                     <ShieldCheck className="w-5 h-5 text-teal-600" />
                   </span>
                 </div>
@@ -180,15 +154,15 @@ export const DoctorProfilePage: React.FC = () => {
 
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100 text-center">
-              <div className="p-3 rounded-2xl bg-slate-50">
+              <div className="p-3 rounded-lg bg-slate-50">
                 <span className="text-[11px] text-slate-400 block font-medium">Experience</span>
-                <span className="text-sm font-extrabold text-slate-800">{doctor.experienceYears} Years</span>
+                <span className="text-sm font-semibold text-slate-800">{doctor.experienceYears} Years</span>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50">
+              <div className="p-3 rounded-lg bg-slate-50">
                 <span className="text-[11px] text-slate-400 block font-medium">Consultation Fee</span>
-                <span className="text-sm font-extrabold text-teal-700">${doctor.fee}</span>
+                <span className="text-sm font-semibold text-teal-700">${doctor.fee}</span>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50">
+              <div className="p-3 rounded-lg bg-slate-50">
                 <span className="text-[11px] text-slate-400 block font-medium">Languages</span>
                 <span className="text-xs font-bold text-slate-800 truncate block mt-0.5">{doctor.languages}</span>
               </div>
@@ -196,7 +170,7 @@ export const DoctorProfilePage: React.FC = () => {
           </div>
 
           {/* Professional Biography */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+          <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
             <h3 className="text-base font-bold text-slate-900">About the Physician</h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {doctor.bio}
@@ -204,7 +178,7 @@ export const DoctorProfilePage: React.FC = () => {
           </div>
 
           {/* Credentials & Medical Registration */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+          <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
             <h3 className="text-base font-bold text-slate-900">Clinical Verification & Licensure</h3>
             <div className="space-y-3 text-xs">
               <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-100 flex items-center justify-between">
@@ -231,7 +205,7 @@ export const DoctorProfilePage: React.FC = () => {
 
         {/* Right Column: Live Booking Widget */}
         <div className="lg:col-span-5 sticky top-24">
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xl space-y-6">
+          <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-xl space-y-6">
             <div className="space-y-1">
               <h3 className="text-lg font-bold text-slate-900">Schedule Consultation</h3>
               <p className="text-xs text-slate-500">Pick your preferred date and time slot.</p>
@@ -306,7 +280,7 @@ export const DoctorProfilePage: React.FC = () => {
                 {/* Slot Selector */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700 block">Available Slots</label>
+                    <label className="text-xs font-semibold text-slate-700 block">Available Slots {slotData?.timeZone && `(${slotData.timeZone})`}</label>
                     <span className="text-[10px] text-slate-400">30 min duration</span>
                   </div>
 
@@ -356,10 +330,12 @@ export const DoctorProfilePage: React.FC = () => {
                   </div>
                 )}
 
+                <WaitlistRequest key={selectedDate} doctorId={doctor.id} date={selectedDate} />
+
                 <button
                   type="submit"
                   disabled={bookingLoading || !selectedSlot}
-                  className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-600/30 transition-all disabled:opacity-50"
+                  className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md  transition-all disabled:opacity-50"
                 >
                   {bookingLoading ? 'Reserving Slot...' : `Confirm Booking ($${doctor.fee})`}
                 </button>

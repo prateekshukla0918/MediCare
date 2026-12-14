@@ -1,0 +1,17 @@
+groups:
+  - name: mediconnect
+    rules:
+      - alert: MediConnectBackgroundQueueDelayed
+        expr: max(mediconnect_outbox_oldest_due_seconds) > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: MediConnect background events are overdue
+      - alert: MediConnectApiUnavailable
+        expr: sum(up{job="mediconnect-api"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Neither MediConnect API replica is reachable

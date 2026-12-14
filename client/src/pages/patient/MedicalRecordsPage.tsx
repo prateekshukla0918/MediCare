@@ -1,3 +1,4 @@
+import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import React, { useState, useEffect } from 'react';
 import { 
   FileText, 
@@ -75,6 +76,11 @@ export const MedicalRecordsPage: React.FC = () => {
       return;
     }
 
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Documents must be 5 MB or smaller.');
+      return;
+    }
+
     // Validate extension
     const ext = file.name.split('.').pop()?.toLowerCase();
     if (!ext || !['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) {
@@ -86,33 +92,25 @@ export const MedicalRecordsPage: React.FC = () => {
     setUploadError(null);
 
     try {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64Preview = reader.result as string;
-        const res = await fetch('/api/medical-records/upload', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            title,
-            category,
-            fileName: file.name,
-            fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-            base64Preview,
-          }),
-        });
-
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to upload document');
-
-        setIsUploadOpen(false);
-        setTitle('');
-        setFile(null);
-        fetchRecords();
-      };
-      reader.readAsDataURL(file);
+      const base64Preview = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+          ? resolve(reader.result)
+          : reject(new Error('Could not read the selected document'));
+        reader.onerror = () => reject(new Error('Could not read the selected document'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch('/api/medical-records/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, category, fileName: file.name, base64Preview }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to upload document');
+      setIsUploadOpen(false);
+      setTitle('');
+      setFile(null);
+      await fetchRecords();
     } catch (err: any) {
       setUploadError(err.message);
     } finally {
@@ -174,7 +172,7 @@ export const MedicalRecordsPage: React.FC = () => {
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Medical Records</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Medical Records</h1>
           <p className="text-sm text-slate-600">Secure electronic health records vault, diagnostic reports, and allergies profile.</p>
         </div>
         <button
@@ -187,7 +185,7 @@ export const MedicalRecordsPage: React.FC = () => {
       </div>
 
       {/* Patient Health Overview Card */}
-      <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+      <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Heart className="w-5 h-5 text-rose-500" />
@@ -202,23 +200,23 @@ export const MedicalRecordsPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Blood Group</span>
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+            <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block">Blood Group</span>
             <span className="font-bold text-slate-900 text-sm">{patientProfile?.bloodGroup || 'Not specified'}</span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Known Allergies</span>
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+            <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block">Known Allergies</span>
             <span className="font-semibold text-rose-700">{patientProfile?.allergies || 'None recorded'}</span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Chronic Conditions</span>
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+            <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block">Chronic Conditions</span>
             <span className="font-semibold text-slate-800">{patientProfile?.chronicConditions || 'None recorded'}</span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Emergency Contact</span>
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+            <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block">Emergency Contact</span>
             <span className="font-semibold text-slate-800">{patientProfile?.emergencyContact || 'None set'}</span>
           </div>
         </div>
@@ -248,7 +246,7 @@ export const MedicalRecordsPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading documents...</p>
         </div>
       ) : filteredRecords.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-3">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-3">
           <FileText className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No medical documents in this category</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -266,7 +264,7 @@ export const MedicalRecordsPage: React.FC = () => {
           {filteredRecords.map((rec) => (
             <div
               key={rec.id}
-              className="p-5 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+              className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -311,6 +309,8 @@ export const MedicalRecordsPage: React.FC = () => {
           ))}
         </div>
       )}
+
+      <PatientTimeline />
 
       {/* Upload Document Modal */}
       {isUploadOpen && (

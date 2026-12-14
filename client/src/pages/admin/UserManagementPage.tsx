@@ -71,7 +71,7 @@ export const UserManagementPage: React.FC = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Platform User Directory</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Platform User Directory</h1>
         <p className="text-sm text-slate-600">Review registered patient, doctor, and administrator accounts across the telemedicine network.</p>
       </div>
 
@@ -83,7 +83,7 @@ export const UserManagementPage: React.FC = () => {
       )}
 
       {/* Filter Bar */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
+      <div className="p-4 sm:p-6 rounded-lg bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
         
         {/* Search */}
         <div className="relative w-full sm:w-80">
@@ -132,13 +132,13 @@ export const UserManagementPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading user accounts...</p>
         </div>
       ) : users.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-2">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-2">
           <Users className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No users match filters</h3>
           <p className="text-xs text-slate-500">Try adjusting your query or role filter.</p>
         </div>
       ) : (
-        <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+        <div className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
               <tr>
@@ -180,7 +180,7 @@ export const UserManagementPage: React.FC = () => {
                   </td>
 
                   <td className="p-4 text-slate-400">
-                    {new Date(u.createdAt).toLocaleDateString()}
+                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}
                   </td>
 
                   <td className="p-4 text-right">

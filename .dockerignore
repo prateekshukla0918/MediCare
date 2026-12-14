@@ -1,0 +1,20 @@
+.git
+**/node_modules
+**/.env
+**/.env.*
+**/dist
+**/uploads
+**/*.db
+**/*.db-*
+test-results
+playwright-report
+.cache
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.age
+**/*.dump
+
+# Documentation and local working notes
+docs/
+*.md

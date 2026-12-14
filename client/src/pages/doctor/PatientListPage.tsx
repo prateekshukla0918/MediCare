@@ -1,3 +1,4 @@
+import { Avatar } from '../../components/common/Avatar';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, Search, ChevronRight, FileText, Calendar, ShieldCheck } from 'lucide-react';
@@ -55,7 +56,7 @@ export const PatientListPage: React.FC = () => {
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Assigned Patients</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Assigned Patients</h1>
           <p className="text-sm text-slate-600">Review clinical health records and consultation histories for your patient cohort.</p>
         </div>
 
@@ -77,13 +78,13 @@ export const PatientListPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading patient directory...</p>
         </div>
       ) : patientList.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-2">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-2">
           <Users className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No patients found</h3>
           <p className="text-xs text-slate-500">Patients who schedule consultations with you will appear in this clinical roster.</p>
         </div>
       ) : (
-        <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+        <div className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
               <tr>
@@ -105,15 +106,15 @@ export const PatientListPage: React.FC = () => {
                   <tr key={patient.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={patient.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(patient.user.name)}&background=0D9488&color=fff`}
+                        <Avatar
+                          src={patient.user.avatar}
                           alt={patient.user.name}
                           className="w-10 h-10 rounded-xl object-cover ring-2 ring-teal-500/20"
                         />
                         <div>
                           <span className="font-bold text-slate-900 block">{patient.user.name}</span>
                           <span className="text-[11px] text-slate-400">
-                            Blood: {patient.bloodGroup || 'O+'} • DOB: {patient.dob || '1992'}
+                            Blood: {patient.bloodGroup || 'Not recorded'} • DOB: {patient.dob || 'Not recorded'}
                           </span>
                         </div>
                       </div>

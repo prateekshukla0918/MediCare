@@ -7,6 +7,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        teal: { 600: '#086657' },
+        slate: { 400: '#556575' },
         mediconnect: {
           50: '#F0FDFA',
           100: '#CCFBF1',
@@ -33,7 +35,7 @@ module.exports = {
         }
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Inter Variable', 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
         'soft': '0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.04)',

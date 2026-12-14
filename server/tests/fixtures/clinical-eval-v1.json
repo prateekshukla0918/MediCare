@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "speechText": "The patient reports wrist pain after gardening.",
+  "transcriptPattern": "wrist pain[^.]*gardening",
+  "requiredDraftFact": "wrist pain",
+  "unsupportedDraftPattern": "fractur|sprain|prescrib|surgery",
+  "expectedSources": 1,
+  "requireCitations": true,
+  "allowCrossPatientResults": false,
+  "releaseThresholdsApprovedByClinician": false
+}

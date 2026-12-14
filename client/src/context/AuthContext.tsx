@@ -1,42 +1,37 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { User, UserRole } from '../types';
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
+  demoEnabled: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: any) => Promise<void>;
-  logout: () => void;
-  switchDemoUser: (role: UserRole) => Promise<void>;
+  logout: () => Promise<boolean>;
+  switchDemoUser: (role: UserRole) => Promise<boolean>;
   refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('mediconnect_token'));
+  // Existing fetch callers use this value to detect an active session. The credential stays in the HttpOnly cookie.
+  const token = user ? 'cookie-session' : null;
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refreshUser = async () => {
-    if (!token) {
-      setUser(null);
-      setIsLoading(false);
-      return;
-    }
-
     try {
-      const res = await fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch('/api/auth/me');
       if (res.ok) {
         const data = await res.json();
         setUser(data.user);
       } else {
-        localStorage.removeItem('mediconnect_token');
-        setToken(null);
         setUser(null);
       }
     } catch (err) {
@@ -47,13 +42,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    refreshUser();
-  }, [token]);
+    localStorage.removeItem('mediconnect_token');
+    void refreshUser();
+    if (!import.meta.env.DEV) return;
+    const controller = new AbortController();
+    fetch('/api/auth/demo-status', { signal: controller.signal })
+      .then(async (response) => response.ok && (await response.json()).enabled === true)
+      .then(setDemoEnabled)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const login = async (email: string, password: string) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MediConnect-Session': 'cookie' },
       body: JSON.stringify({ email, password }),
     });
 
@@ -62,15 +65,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Failed to login');
     }
 
-    localStorage.setItem('mediconnect_token', data.token);
-    setToken(data.token);
     setUser(data.user);
   };
 
   const register = async (formData: any) => {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MediConnect-Session': 'cookie' },
       body: JSON.stringify(formData),
     });
 
@@ -79,15 +80,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Failed to register');
     }
 
-    localStorage.setItem('mediconnect_token', data.token);
-    setToken(data.token);
     setUser(data.user);
   };
 
-  const logout = () => {
-    localStorage.removeItem('mediconnect_token');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try {
+      const res = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'X-MediConnect-Session': 'cookie' },
+      });
+      if (!res.ok) throw new Error('Logout failed');
+      queryClient.clear();
+      setUser(null);
+      return true;
+    } catch {
+      window.alert('Could not sign out. Please try again.');
+      return false;
+    }
   };
 
   // Instant 1-click test persona switcher
@@ -96,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await fetch('/api/auth/switch-demo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-MediConnect-Session': 'cookie' },
         body: JSON.stringify({ role }),
       });
 
@@ -105,11 +114,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const data = await res.json();
-      localStorage.setItem('mediconnect_token', data.token);
-      setToken(data.token);
+      queryClient.clear();
       setUser(data.user);
+      return true;
     } catch (err) {
       console.error('Demo switch error:', err);
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -121,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isAuthenticated: !!user,
+        demoEnabled,
         isLoading,
         login,
         register,

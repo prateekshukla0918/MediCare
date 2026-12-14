@@ -1,3 +1,5 @@
+import { MetricStrip } from '../../components/common/MetricStrip';
+import { Avatar } from '../../components/common/Avatar';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { 
@@ -79,12 +81,12 @@ export const DoctorDashboard: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight">
               Welcome, {user?.name}
             </h1>
-            <span title="Board-Verified Practitioner">
+            {user?.doctorProfile?.verificationStatus === 'VERIFIED' && <span title="Verified doctor">
               <ShieldCheck className="w-6 h-6 text-teal-600" />
-            </span>
+            </span>}
           </div>
           <p className="text-xs sm:text-sm text-slate-600">
             {user?.doctorProfile?.specialization} • Practice License: {user?.doctorProfile?.regNumber}
@@ -109,65 +111,27 @@ export const DoctorDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
-            <Clock className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-500">Today's Visits</span>
-            <span className="text-2xl font-extrabold text-slate-900 block">{todayAppointments.length}</span>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Calendar className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-500">Total Upcoming</span>
-            <span className="text-2xl font-extrabold text-slate-900 block">{upcomingAppointments.length}</span>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-500">Completed Consults</span>
-            <span className="text-2xl font-extrabold text-slate-900 block">{completedAppointments.length}</span>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <Users className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-500">Active Patients</span>
-            <span className="text-2xl font-extrabold text-slate-900 block">
-              {new Set(appointments.map((a) => a.patientId)).size}
-            </span>
-          </div>
-        </div>
-      </div>
+      <MetricStrip values={[
+        ["Today's visits", todayAppointments.length],
+        ["Upcoming visits", upcomingAppointments.length],
+        ["Completed consultations", completedAppointments.length],
+        ["Assigned patients", new Set(appointments.map((entry) => entry.patientId)).size],
+      ]} />
 
       {/* Spotlight: Next Patient Consultation Banner */}
       {nextPatientAppt ? (
-        <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="p-6 sm:p-8 rounded-xl bg-slate-900 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-6">
-            <img
-              src={nextPatientAppt.patient.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(nextPatientAppt.patient.user.name)}&background=0D9488&color=fff`}
+            <Avatar
+              src={nextPatientAppt.patient.user.avatar}
               alt={nextPatientAppt.patient.user.name}
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-2 ring-teal-400/40"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover ring-2 ring-teal-400/40"
             />
             <div className="space-y-1">
               <span className="px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold uppercase tracking-wider inline-block">
                 Next In Line
               </span>
-              <h3 className="text-lg sm:text-xl font-bold">{nextPatientAppt.patient.user.name}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-white">{nextPatientAppt.patient.user.name}</h3>
               <p className="text-xs text-slate-300">
                 Scheduled:{' '}
                 <strong>
@@ -184,7 +148,7 @@ export const DoctorDashboard: React.FC = () => {
           <div className="flex items-center gap-3">
             <Link
               to={`/consultation/${nextPatientAppt.id}`}
-              className="px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-teal-500/20 transition-all hover:scale-102"
+              className="px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg  transition-all "
             >
               <Video className="w-4 h-4" />
               <span>Launch Video Room</span>
@@ -198,7 +162,7 @@ export const DoctorDashboard: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="p-8 rounded-3xl bg-white border border-slate-200 text-center space-y-2">
+        <div className="p-8 rounded-xl bg-white border border-slate-200 text-center space-y-2">
           <Clock className="w-8 h-8 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No consultations in queue</h3>
           <p className="text-xs text-slate-500">Your upcoming consultations will appear here automatically.</p>
@@ -206,7 +170,7 @@ export const DoctorDashboard: React.FC = () => {
       )}
 
       {/* Today's Schedule Table */}
-      <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+      <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-teal-600" />

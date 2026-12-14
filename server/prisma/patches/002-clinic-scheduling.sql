@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE "DoctorProfile" ADD COLUMN "timeZone" TEXT NOT NULL DEFAULT 'UTC';
+ALTER TABLE "Appointment" ADD COLUMN "blockedUntil" DATETIME;
+COMMIT;

@@ -98,7 +98,18 @@ export const PlatformAnalyticsPage: React.FC = () => {
   const handleExportCsv = async () => {
     if (!token) return;
     const q = new URLSearchParams({ days, specialization, consultationType, status }).toString();
-    window.open(`/api/admin/analytics/export?${q}&token=${token}`, '_blank');
+    try {
+      const res = await fetch(`/api/admin/analytics/export?${q}`);
+      if (!res.ok) throw new Error('Export failed');
+      const url = URL.createObjectURL(await res.blob());
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = 'mediconnect-analytics.csv';
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      window.alert('Could not export analytics. Please try again.');
+    }
   };
 
   return (
@@ -108,7 +119,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Platform Operational Analytics</h1>
+            <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Platform Operational Analytics</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold">
               PAGE 22 AUDIT
             </span>
@@ -128,7 +139,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
       </div>
 
       {/* Global Filter Bar */}
-      <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+      <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Operational Aggregation Filters
@@ -146,6 +157,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Time Cohort Range</label>
             <select
+              aria-label="Date range"
               value={days}
               onChange={(e) => setDays(e.target.value)}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
@@ -160,6 +172,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Doctor Specialization</label>
             <select
+              aria-label="Specialty"
               value={specialization}
               onChange={(e) => setSpecialization(e.target.value)}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
@@ -176,6 +189,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Consultation Type</label>
             <select
+              aria-label="Consultation type"
               value={consultationType}
               onChange={(e) => setConsultationType(e.target.value)}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
@@ -190,6 +204,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="font-semibold text-slate-600 block">Appointment Status</label>
             <select
+              aria-label="Status"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
@@ -207,72 +222,72 @@ export const PlatformAnalyticsPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         
         {/* KPI 1 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Appointments</span>
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Total Appointments</span>
             <Calendar className="w-5 h-5 text-teal-600" />
           </div>
-          <span className="text-3xl font-extrabold text-slate-900 block">{kpis?.totalAppointments || 0}</span>
+          <span className="text-3xl font-semibold text-slate-900 block">{kpis?.totalAppointments || 0}</span>
           <p className="text-[11px] text-slate-500">
             Appointments created within the selected {days}-day period.
           </p>
         </div>
 
         {/* KPI 2 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Completed Consultations</span>
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Completed Consultations</span>
             <CheckCircle className="w-5 h-5 text-emerald-600" />
           </div>
-          <span className="text-3xl font-extrabold text-slate-900 block">{kpis?.completedConsultations || 0}</span>
+          <span className="text-3xl font-semibold text-slate-900 block">{kpis?.completedConsultations || 0}</span>
           <p className="text-[11px] text-slate-500">
             Visits marked completed by attending doctors.
           </p>
         </div>
 
         {/* KPI 3 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Cancellation Rate</span>
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Cancellation Rate</span>
             <Percent className="w-5 h-5 text-rose-600" />
           </div>
-          <span className="text-3xl font-extrabold text-rose-600 block">{kpis?.cancellationRate || 0}%</span>
+          <span className="text-3xl font-semibold text-rose-600 block">{kpis?.cancellationRate || 0}%</span>
           <p className="text-[11px] text-slate-500">
             Ratio of cancelled appointments to eligible bookings.
           </p>
         </div>
 
         {/* KPI 4 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Completion Rate</span>
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Completion Rate</span>
             <TrendingUp className="w-5 h-5 text-teal-600" />
           </div>
-          <span className="text-3xl font-extrabold text-teal-700 block">{kpis?.completionRate || 0}%</span>
+          <span className="text-3xl font-semibold text-teal-700 block">{kpis?.completionRate || 0}%</span>
           <p className="text-[11px] text-slate-500">
             Completed visits divided by past expected consultations.
           </p>
         </div>
 
         {/* KPI 5 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Avg Time to Appointment</span>
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Avg Time to Appointment</span>
             <Clock className="w-5 h-5 text-blue-600" />
           </div>
-          <span className="text-3xl font-extrabold text-slate-900 block">{kpis?.avgWaitHours || 24} hrs</span>
+          <span className="text-3xl font-semibold text-slate-900 block">{kpis?.avgWaitHours ?? '—'} hrs</span>
           <p className="text-[11px] text-slate-500">
             Average delay between booking creation and visit time.
           </p>
         </div>
 
         {/* KPI 6 */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-2">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Verification Backlog</span>
-            <ShieldAlert className="w-5 h-5 text-purple-600" />
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Verification Backlog</span>
+            <ShieldAlert className="w-5 h-5 text-slate-700" />
           </div>
-          <span className="text-3xl font-extrabold text-purple-700 block">{kpis?.verificationBacklog || 0}</span>
+          <span className="text-3xl font-semibold text-purple-700 block">{kpis?.verificationBacklog || 0}</span>
           <p className="text-[11px] text-slate-500">
             Doctor credential applications currently awaiting review.
           </p>
@@ -281,7 +296,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
       </div>
 
       {/* Chart 1: Appointment Trends LineChart */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+      <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <div>
             <h3 className="text-base font-bold text-slate-900">Chart 1: Appointment & Consultation Trends</h3>
@@ -309,7 +324,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* Chart 2: Status Distribution Pie */}
-        <div className="lg:col-span-5 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="lg:col-span-5 p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Chart 2: Status Distribution</h3>
             <p className="text-xs text-slate-500">Mutual exclusivity breakdown of appointment states.</p>
@@ -339,7 +354,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
         </div>
 
         {/* Chart 3: Popular Specializations BarChart */}
-        <div className="lg:col-span-7 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="lg:col-span-7 p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Chart 3: Popular Specializations Demand</h3>
             <p className="text-xs text-slate-500">Total appointments and completed care by clinical specialty.</p>
@@ -366,7 +381,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* Chart 4: Doctor Workload */}
-        <div className="lg:col-span-6 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="lg:col-span-6 p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Chart 4: Doctor Caseload & Workload</h3>
             <p className="text-xs text-slate-500">Consultation volume distribution across verified attending doctors.</p>
@@ -388,7 +403,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
         </div>
 
         {/* Chart 5: Registration Trends AreaChart */}
-        <div className="lg:col-span-6 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="lg:col-span-6 p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">Chart 5: User Registration & Adoption Trends</h3>
             <p className="text-xs text-slate-500">Adoption growth for patients and verified doctors.</p>

@@ -45,9 +45,9 @@ export const AuditLogsPage: React.FC = () => {
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Security & Compliance Audit Logs</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Security & Compliance Audit Logs</h1>
           <p className="text-sm text-slate-600">
-            Immutable clinical event trail for HIPAA accountability, access control tracking, and verification audit.
+            Review recorded access, account changes and verification decisions.
           </p>
         </div>
 
@@ -69,13 +69,13 @@ export const AuditLogsPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading security audit records...</p>
         </div>
       ) : filteredLogs.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-2">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-2">
           <ShieldCheck className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No logs found</h3>
           <p className="text-xs text-slate-500">No security audit events match the current search query.</p>
         </div>
       ) : (
-        <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+        <div className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
               <tr>

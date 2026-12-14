@@ -1,46 +1,42 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
-import { Navbar } from './components/layout/Navbar';
+import { Navbar, WorkspaceSidebar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 
-// Public Pages
-import { LandingPage } from './pages/public/LandingPage';
-import { FindDoctorsPage } from './pages/public/FindDoctorsPage';
-import { DoctorProfilePage } from './pages/public/DoctorProfilePage';
-import { AuthPage } from './pages/public/AuthPage';
-import { HowItWorksPage } from './pages/public/HowItWorksPage';
-import { AboutPage } from './pages/public/AboutPage';
-
-// Patient Pages
-import { PatientDashboard } from './pages/patient/PatientDashboard';
-import { MyAppointmentsPage } from './pages/patient/MyAppointmentsPage';
-import { MedicalRecordsPage } from './pages/patient/MedicalRecordsPage';
-import { PrescriptionsPage } from './pages/patient/PrescriptionsPage';
-import { FollowUpsPage } from './pages/patient/FollowUpsPage';
-import { PatientProfilePage } from './pages/patient/PatientProfilePage';
-
-// Doctor Pages
-import { DoctorDashboard } from './pages/doctor/DoctorDashboard';
-import { AppointmentCalendarPage } from './pages/doctor/AppointmentCalendarPage';
-import { PatientListPage } from './pages/doctor/PatientListPage';
-import { PatientDetailsPage } from './pages/doctor/PatientDetailsPage';
-import { DoctorPrescriptionsPage } from './pages/doctor/DoctorPrescriptionsPage';
-import { AvailabilitySettingsPage } from './pages/doctor/AvailabilitySettingsPage';
-import { DoctorProfilePage as DoctorProfileSettingsPage } from './pages/doctor/DoctorProfilePage';
-
-// Shared Telemedicine Room
-import { ConsultationRoomPage } from './pages/consultation/ConsultationRoomPage';
-
-// Admin Pages
-import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
-import { DoctorVerificationPage } from './pages/admin/DoctorVerificationPage';
-import { UserManagementPage } from './pages/admin/UserManagementPage';
-import { AppointmentManagementPage } from './pages/admin/AppointmentManagementPage';
-import { PlatformAnalyticsPage } from './pages/admin/PlatformAnalyticsPage';
-import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { UserRole } from './types';
+
+const LandingPage = lazy(() => import('./pages/public/LandingPage').then((module) => ({ default: module.LandingPage })));
+const FindDoctorsPage = lazy(() => import('./pages/public/FindDoctorsPage').then((module) => ({ default: module.FindDoctorsPage })));
+const DoctorProfilePage = lazy(() => import('./pages/public/DoctorProfilePage').then((module) => ({ default: module.DoctorProfilePage })));
+const AuthPage = lazy(() => import('./pages/public/AuthPage').then((module) => ({ default: module.AuthPage })));
+const HowItWorksPage = lazy(() => import('./pages/public/HowItWorksPage').then((module) => ({ default: module.HowItWorksPage })));
+const AboutPage = lazy(() => import('./pages/public/AboutPage').then((module) => ({ default: module.AboutPage })));
+const PatientDashboard = lazy(() => import('./pages/patient/PatientDashboard').then((module) => ({ default: module.PatientDashboard })));
+const MyAppointmentsPage = lazy(() => import('./pages/patient/MyAppointmentsPage').then((module) => ({ default: module.MyAppointmentsPage })));
+const MedicalRecordsPage = lazy(() => import('./pages/patient/MedicalRecordsPage').then((module) => ({ default: module.MedicalRecordsPage })));
+const PrescriptionsPage = lazy(() => import('./pages/patient/PrescriptionsPage').then((module) => ({ default: module.PrescriptionsPage })));
+const FollowUpsPage = lazy(() => import('./pages/patient/FollowUpsPage').then((module) => ({ default: module.FollowUpsPage })));
+const PatientProfilePage = lazy(() => import('./pages/patient/PatientProfilePage').then((module) => ({ default: module.PatientProfilePage })));
+const DoctorDashboard = lazy(() => import('./pages/doctor/DoctorDashboard').then((module) => ({ default: module.DoctorDashboard })));
+const AppointmentCalendarPage = lazy(() => import('./pages/doctor/AppointmentCalendarPage').then((module) => ({ default: module.AppointmentCalendarPage })));
+const PatientListPage = lazy(() => import('./pages/doctor/PatientListPage').then((module) => ({ default: module.PatientListPage })));
+const PatientDetailsPage = lazy(() => import('./pages/doctor/PatientDetailsPage').then((module) => ({ default: module.PatientDetailsPage })));
+const DoctorPrescriptionsPage = lazy(() => import('./pages/doctor/DoctorPrescriptionsPage').then((module) => ({ default: module.DoctorPrescriptionsPage })));
+const AvailabilitySettingsPage = lazy(() => import('./pages/doctor/AvailabilitySettingsPage').then((module) => ({ default: module.AvailabilitySettingsPage })));
+const DoctorProfileSettingsPage = lazy(() => import('./pages/doctor/DoctorProfilePage').then((module) => ({ default: module.DoctorProfilePage })));
+const ConsultationRoomPage = lazy(() => import('./pages/consultation/ConsultationRoomPage').then((module) => ({ default: module.ConsultationRoomPage })));
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage').then((module) => ({ default: module.AdminOverviewPage })));
+const DoctorVerificationPage = lazy(() => import('./pages/admin/DoctorVerificationPage').then((module) => ({ default: module.DoctorVerificationPage })));
+const UserManagementPage = lazy(() => import('./pages/admin/UserManagementPage').then((module) => ({ default: module.UserManagementPage })));
+const AppointmentManagementPage = lazy(() => import('./pages/admin/AppointmentManagementPage').then((module) => ({ default: module.AppointmentManagementPage })));
+const PlatformAnalyticsPage = lazy(() => import('./pages/admin/PlatformAnalyticsPage').then((module) => ({ default: module.PlatformAnalyticsPage })));
+const AuditLogsPage = lazy(() => import('./pages/admin/AuditLogsPage').then((module) => ({ default: module.AuditLogsPage })));
+
+function PageLoading() {
+  return <div role="status" className="page-loading"><span className="skeleton" aria-hidden />Loading page…</div>;
+}
 
 // Role Guard Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles?: UserRole[] }> = ({
@@ -49,13 +45,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles?: UserR
 }) => {
   const { user, isLoading } = useAuth();
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
+  if (isLoading) return <PageLoading />;
 
   if (!user) {
     return <Navigate to="/auth?mode=login" replace />;
@@ -68,14 +58,31 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles?: UserR
   return <>{children}</>;
 };
 
+function SiteLayout({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const { user } = useAuth();
+  const workspace = /^\/(patient|doctor|admin)\//.test(pathname);
+  const consultation = pathname.startsWith('/consultation/');
+  return (
+    <div className="site-frame">
+      <a href="#main-content" className="skip-link">Skip to content</a>
+      <Navbar workspace={workspace || consultation} />
+      <div className={workspace && user ? 'workspace-shell' : 'site-body'}>
+        {workspace && user && <WorkspaceSidebar role={user.role} />}
+        <main className={workspace ? 'workspace-main' : 'site-main'} id="main-content" tabIndex={-1}>{children}</main>
+      </div>
+      {!workspace && !consultation && <Footer />}
+    </div>
+  );
+}
+
 export const App: React.FC = () => {
   return (
     <AuthProvider>
       <SocketProvider>
         <Router>
-          <div className="flex flex-col min-h-screen bg-slate-50 text-slate-800">
-            <Navbar />
-            <main className="flex-1">
+          <SiteLayout>
+              <Suspense fallback={<PageLoading />}>
               <Routes>
                 {/* Public */}
                 <Route path="/" element={<LandingPage />} />
@@ -256,9 +263,8 @@ export const App: React.FC = () => {
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </main>
-            <Footer />
-          </div>
+            </Suspense>
+          </SiteLayout>
         </Router>
       </SocketProvider>
     </AuthProvider>

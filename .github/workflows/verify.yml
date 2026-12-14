@@ -1,0 +1,33 @@
+name: Verify MediConnect
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix client
+      - run: npm ci --prefix server
+      - run: npm audit --omit=dev --prefix client
+      - run: npm audit --omit=dev --prefix server
+      - run: npm --prefix server run prisma:postgres:check
+      - run: npm --prefix server run prisma:generate
+      - run: npm --prefix client exec -- tsc --noEmit -p client/tsconfig.json
+      - run: npm --prefix client run lint
+      - run: npm --prefix client run build
+      - run: npm --prefix server run test:unit
+      - run: npm run verify:api
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run verify:browser

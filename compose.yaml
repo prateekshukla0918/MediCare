@@ -1,0 +1,164 @@
+x-medi-api: &medi-api
+  image: ${MEDICONNECT_API_IMAGE:-mediconnect-api:local}
+  pull_policy: never
+  environment: &medi-env
+    DATABASE_URL: ${APP_DATABASE_URL:-}
+    JWT_SECRET: ${APP_JWT_SECRET:-}
+    APP_ORIGINS: ${APP_ORIGINS:-http://localhost:58080}
+    REDIS_URL: redis://redis:6379
+    TRUST_PROXY_HOPS: '1'
+    DOCUMENT_BUCKET: ${APP_DOCUMENT_BUCKET:-}
+    S3_ENDPOINT: ${APP_S3_ENDPOINT:-}
+    AWS_REGION: ${APP_AWS_REGION:-us-east-1}
+    DOCUMENT_SSE: ${APP_DOCUMENT_SSE:-}
+    AWS_ACCESS_KEY_ID: ${APP_S3_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${APP_S3_SECRET_ACCESS_KEY:-}
+    CLAMAV_HOST: ${APP_CLAMAV_HOST:-}
+    CLAMAV_PORT: ${APP_CLAMAV_PORT:-3310}
+    STUN_URLS: ${APP_STUN_URLS:-}
+    TURN_URLS: ${APP_TURN_URLS:-}
+    TURN_SECRET: ${MEDICONNECT_TURN_SECRET:-}
+    TURN_RELAY_ONLY: ${APP_TURN_RELAY_ONLY:-false}
+    MEDICAL_MEMORY_ENABLED: ${MEDICAL_MEMORY_ENABLED:-false}
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+    TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-}
+    TRANSCRIPTION_ENDPOINT: ${TRANSCRIPTION_ENDPOINT:-}
+    TRANSCRIPTION_MODEL: ${TRANSCRIPTION_MODEL:-whisper-1}
+    TRANSCRIPTION_API_KEY: ${TRANSCRIPTION_API_KEY:-}
+    SOAP_PROVIDER: ${SOAP_PROVIDER:-}
+    SOAP_ENDPOINT: ${SOAP_ENDPOINT:-}
+    SOAP_MODEL: ${SOAP_MODEL:-}
+    SOAP_API_KEY: ${SOAP_API_KEY:-}
+    SOAP_USE_HISTORY: ${SOAP_USE_HISTORY:-false}
+    MEMORY_EMBEDDING_ENDPOINT: ${MEMORY_EMBEDDING_ENDPOINT:-}
+    MEMORY_EMBEDDING_MODEL: ${MEMORY_EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+    MEMORY_EMBEDDING_API_KEY: ${MEMORY_EMBEDDING_API_KEY:-}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_started
+  profiles: ['app']
+  healthcheck:
+    test: [CMD, node, -e, 'fetch("http://127.0.0.1:5001/api/ready").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))']
+    interval: 10s
+    timeout: 5s
+    retries: 5
+
+services:
+  migrate:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: ${APP_DATABASE_URL:-}
+    command: ['npm', 'run', 'prisma:postgres:deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ['app']
+  api:
+    <<: *medi-api
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+  api-replica:
+    <<: *medi-api
+  worker:
+    <<: *medi-api
+    command: ['node', 'dist/modules/events/worker.js']
+    healthcheck:
+      disable: true
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports:
+      - '127.0.0.1:58080:8080'
+    depends_on:
+      api:
+        condition: service_healthy
+      api-replica:
+        condition: service_healthy
+    profiles: ['app']
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    profiles: ['app']
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+    ports:
+      - '127.0.0.1:53000:3000'
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    profiles: ['app']
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: mediconnect
+      POSTGRES_USER: mediconnect
+      POSTGRES_PASSWORD: ${MEDICONNECT_POSTGRES_PASSWORD:?Configure a local PostgreSQL password}
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U mediconnect -d mediconnect']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7.2
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:56379:6379'
+    volumes:
+      - redisdata:/data
+  coturn:
+    profiles: ['media']
+    image: coturn/coturn:4.6.3
+    command:
+      - --realm=mediconnect.local
+      - --use-auth-secret
+      - --static-auth-secret=${MEDICONNECT_TURN_SECRET:-}
+      - --min-port=49160
+      - --max-port=49180
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers
+    ports:
+      - '3478:3478/tcp'
+      - '3478:3478/udp'
+      - '49160-49180:49160-49180/udp'
+  minio:
+    profiles: ['documents']
+    build:
+      context: ./deploy/minio
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MEDICONNECT_MINIO_USER:-}
+      MINIO_ROOT_PASSWORD: ${MEDICONNECT_MINIO_PASSWORD:-}
+    ports:
+      - '127.0.0.1:59000:9000'
+    volumes:
+      - documentdata:/data
+  scanner:
+    profiles: ['documents']
+    build:
+      context: ./deploy/clamav
+    ports:
+      - '127.0.0.1:53310:3310'
+    volumes:
+      - scannerdata:/var/lib/clamav
+volumes:
+  pgdata:
+  redisdata:
+  documentdata:
+  scannerdata:

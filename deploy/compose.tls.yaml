@@ -1,0 +1,7 @@
+services:
+  web:
+    ports:
+      - '127.0.0.1:58443:8443'
+    volumes:
+      - ./deploy/nginx/https.conf.example:/etc/nginx/conf.d/default.conf:ro
+      - ${MEDICONNECT_TLS_DIRECTORY:?Set the directory containing the TLS files}:/etc/nginx/tls:ro

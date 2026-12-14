@@ -1,12 +1,15 @@
-import { Router, Response } from 'express';
+import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import prisma from '../prisma';
-import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { authenticateToken, AuthRequest, requireRole } from '../middleware/auth';
+
+import { authConfig } from '../config/auth';
+import { issueSession, revokeSession } from '../modules/identity/session';
+import { updatePatientProfile } from '../modules/identity/patient-profile';
+import { limitAuthentication } from '../modules/identity/request-policy';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'mediconnect_super_secure_jwt_secret_key_2026';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -32,7 +35,7 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-router.post('/register', async (req, res): Promise<void> => {
+router.post('/register', limitAuthentication, async (req, res): Promise<void> => {
   try {
     const data = registerSchema.parse(req.body);
 
@@ -111,11 +114,7 @@ router.post('/register', async (req, res): Promise<void> => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const session = await issueSession(req.headers, res, user.id);
 
     // Initial welcome notification
     await prisma.notification.create({
@@ -137,7 +136,7 @@ router.post('/register', async (req, res): Promise<void> => {
 
     res.status(201).json({
       message: 'Account created successfully',
-      token,
+      ...session,
       user: {
         id: userDetails!.id,
         name: userDetails!.name,
@@ -156,12 +155,12 @@ router.post('/register', async (req, res): Promise<void> => {
       res.status(400).json({ error: err.issues[0].message });
       return;
     }
-    console.error('Registration error:', err);
+    console.error('Registration error:', { type: err instanceof Error ? err.name : 'Unknown' });
     res.status(500).json({ error: 'Internal server error during registration' });
   }
 });
 
-router.post('/login', async (req, res): Promise<void> => {
+router.post('/login', limitAuthentication, async (req, res): Promise<void> => {
   try {
     const data = loginSchema.parse(req.body);
 
@@ -186,14 +185,10 @@ router.post('/login', async (req, res): Promise<void> => {
       return;
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const session = await issueSession(req.headers, res, user.id);
 
     res.json({
-      token,
+      ...session,
       user: {
         id: user.id,
         name: user.name,
@@ -213,10 +208,21 @@ router.post('/login', async (req, res): Promise<void> => {
       res.status(400).json({ error: err.issues[0].message });
       return;
     }
-    console.error('Login error:', err);
+    console.error('Login error:', { type: err instanceof Error ? err.name : 'Unknown' });
     res.status(500).json({ error: 'Internal server error during login' });
   }
 });
+
+router.post('/logout', async (req, res, next) => {
+  try {
+    await revokeSession(req.headers, res);
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/me/profile', authenticateToken, requireRole(['PATIENT']), updatePatientProfile);
 
 router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -230,6 +236,7 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
       return;
     }
 
+    res.set('Cache-Control', 'no-store');
     res.json({
       user: {
         id: user.id,
@@ -250,32 +257,52 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
   }
 });
 
-// Demo account instant switcher for frictionless testing
-router.post('/switch-demo', async (req, res): Promise<void> => {
+const demoAccounts = {
+  PATIENT: 'patient@mediconnect.com',
+  DOCTOR: 'dr.sarah@mediconnect.com',
+  ADMIN: 'admin@mediconnect.com',
+} as const;
+
+function localDemoAvailable(req: Request) {
+  const address = req.socket.remoteAddress;
+  const isLoopback = address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+  const origin = req.get('origin');
+  const isLocalOrigin = !origin || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(origin);
+  return authConfig.demoEnabled && isLoopback && isLocalOrigin;
+}
+
+router.get('/demo-status', (req, res) => {
+  res.json({ enabled: localDemoAvailable(req) });
+});
+
+router.post('/switch-demo', limitAuthentication, async (req, res): Promise<void> => {
+  if (!localDemoAvailable(req)) {
+    res.sendStatus(404);
+    return;
+  }
   try {
-    const { role } = req.body;
-    let targetEmail = 'patient@mediconnect.com';
-    if (role === 'DOCTOR') targetEmail = 'dr.sarah@mediconnect.com';
-    if (role === 'ADMIN') targetEmail = 'admin@mediconnect.com';
+    const parsed = z.object({ role: z.enum(['PATIENT', 'DOCTOR', 'ADMIN']) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid demo role' });
+      return;
+    }
+    const { role } = parsed.data;
+    const targetEmail = demoAccounts[role];
 
     const user = await prisma.user.findUnique({
       where: { email: targetEmail },
       include: { patientProfile: true, doctorProfile: true },
     });
 
-    if (!user) {
+    if (!user || user.role !== role || user.status === 'SUSPENDED') {
       res.status(404).json({ error: `Demo user for role ${role} not found` });
       return;
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const session = await issueSession(req.headers, res, user.id);
 
     res.json({
-      token,
+      ...session,
       user: {
         id: user.id,
         name: user.name,

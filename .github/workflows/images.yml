@@ -1,0 +1,33 @@
+name: Container images
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'client/**'
+      - 'server/**'
+      - 'tests/deploy/**'
+      - '.dockerignore'
+      - 'compose.yaml'
+      - 'deploy/**'
+      - '.github/workflows/images.yml'
+
+permissions:
+  contents: read
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        component: [server, client]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag mediconnect-${{ matrix.component }}:ci --file ${{ matrix.component }}/Dockerfile .
+      - run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock             aquasec/trivy:0.66.0 image --severity HIGH,CRITICAL --exit-code 1             mediconnect-${{ matrix.component }}:ci
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/deploy/compose-smoke.sh

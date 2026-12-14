@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { NotificationItem } from '../types';
@@ -19,15 +19,21 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [socket, setSocket] = useState<Socket | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notificationOwner, setNotificationOwner] = useState<string>();
+  const activeOwner = useRef(user?.id);
+  activeOwner.current = user?.id;
 
   const fetchNotifications = async () => {
-    if (!token) return;
+    const requestingUser = user?.id;
+    if (!token || !requestingUser) return;
     try {
       const res = await fetch('/api/notifications', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
+        if (activeOwner.current !== requestingUser) return;
+        setNotificationOwner(requestingUser);
         setNotifications(data.notifications || []);
         setUnreadCount(data.unreadCount || 0);
       }
@@ -37,7 +43,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !token) {
       if (socket) socket.disconnect();
       setSocket(null);
       setNotifications([]);
@@ -45,21 +51,13 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    fetchNotifications();
-
     const newSocket = io({
       transports: ['websocket', 'polling'],
     });
 
-    newSocket.on('connect', () => {
-      console.log('Socket.IO connected to server');
-      newSocket.emit('subscribe_user', user.id);
-    });
-
-    newSocket.on('new_notification', (notif: NotificationItem) => {
-      setNotifications((prev) => [notif, ...prev]);
-      setUnreadCount((prev) => prev + 1);
-    });
+    newSocket.on('connect', fetchNotifications);
+    newSocket.on('new_notification', fetchNotifications);
+    void fetchNotifications();
 
     setSocket(newSocket);
 
@@ -102,8 +100,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <SocketContext.Provider
       value={{
         socket,
-        notifications,
-        unreadCount,
+        notifications: notificationOwner === user?.id ? notifications : [],
+        unreadCount: notificationOwner === user?.id ? unreadCount : 0,
         fetchNotifications,
         markAsRead,
         markAllAsRead,

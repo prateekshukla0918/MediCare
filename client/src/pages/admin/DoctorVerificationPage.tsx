@@ -1,3 +1,4 @@
+import { Avatar } from '../../components/common/Avatar';
 import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
@@ -61,7 +62,7 @@ export const DoctorVerificationPage: React.FC = () => {
         },
         body: JSON.stringify({
           status: 'VERIFIED',
-          reason: 'State medical board registration and degree verified by clinical admin.',
+          reason: 'Approved by a platform administrator.',
         }),
       });
 
@@ -114,14 +115,14 @@ export const DoctorVerificationPage: React.FC = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Doctor Verification Queue</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Doctor Verification Queue</h1>
         <p className="text-sm text-slate-600">
-          Verify medical council licenses, board certifications, and uploaded proofs before granting public booking access.
+          Review submitted credentials before granting public booking access.
         </p>
       </div>
 
       {successBanner && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+        <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
           <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{successBanner}</span>
         </div>
@@ -133,7 +134,7 @@ export const DoctorVerificationPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Checking verification queue...</p>
         </div>
       ) : pendingDoctors.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-3">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-3">
           <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">Verification Backlog Cleared!</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -145,16 +146,16 @@ export const DoctorVerificationPage: React.FC = () => {
           {pendingDoctors.map((doc) => (
             <div
               key={doc.id}
-              className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all space-y-6"
+              className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all space-y-6"
             >
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
                 
                 {/* Doctor Head Info */}
                 <div className="flex items-start gap-4">
-                  <img
-                    src={doc.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(doc.user.name)}&background=0D9488&color=fff`}
+                  <Avatar
+                    src={doc.user.avatar}
                     alt={doc.user.name}
-                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-amber-500/30 shrink-0"
+                    className="w-16 h-16 rounded-lg object-cover ring-2 ring-amber-500/30 shrink-0"
                   />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -167,7 +168,7 @@ export const DoctorVerificationPage: React.FC = () => {
                     <p className="text-xs font-bold text-teal-600">{doc.specialization}</p>
                     <p className="text-xs text-slate-500">{doc.qualifications}</p>
                     <p className="text-[11px] text-slate-400">
-                      Email: {doc.user.email} • Phone: {doc.user.phone || 'N/A'} • Submitted: {new Date(doc.createdAt).toLocaleDateString()}
+                      Email: {doc.user.email} • Phone: {doc.user.phone || 'N/A'} • Submitted: {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : '—'}
                     </p>
                   </div>
                 </div>
@@ -193,15 +194,15 @@ export const DoctorVerificationPage: React.FC = () => {
 
               {/* Submitted Details Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 text-xs">
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Medical Council Reg No
                   </span>
                   <span className="font-mono font-bold text-slate-900">{doc.regNumber}</span>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Experience & Clinic
                   </span>
                   <span className="font-bold text-slate-800">
@@ -209,18 +210,18 @@ export const DoctorVerificationPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Submitted Proof File
                   </span>
                   <span className="font-semibold text-teal-700 truncate block">
-                    📄 {doc.verificationDoc || 'medical_board_license.pdf'}
+                    {doc.verificationDoc || 'No proof file submitted'}
                   </span>
                 </div>
               </div>
 
               {/* Bio Statement */}
-              <div className="p-4 rounded-2xl bg-slate-50 text-xs text-slate-600 leading-relaxed">
+              <div className="p-4 rounded-lg bg-slate-50 text-xs text-slate-600 leading-relaxed">
                 <span className="font-bold text-slate-800 block mb-1">Doctor Biography Statement:</span>
                 "{doc.bio}"
               </div>

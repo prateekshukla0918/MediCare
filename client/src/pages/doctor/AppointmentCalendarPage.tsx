@@ -1,3 +1,4 @@
+import { AppointmentStatusLabel } from '../../features/appointments/AppointmentStatusLabel';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Video, Clock, CheckCircle } from 'lucide-react';
@@ -69,7 +70,7 @@ export const AppointmentCalendarPage: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Appointment Calendar</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Appointment Calendar</h1>
           <p className="text-sm text-slate-600">Review clinical consultation windows, scheduled appointments, and slots.</p>
         </div>
 
@@ -97,6 +98,7 @@ export const AppointmentCalendarPage: React.FC = () => {
           {/* Navigation Arrows */}
           <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
             <button
+              aria-label={view === 'DAY' ? 'Previous day' : 'Previous week'}
               onClick={prevPeriod}
               className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
             >
@@ -109,6 +111,7 @@ export const AppointmentCalendarPage: React.FC = () => {
               Today
             </button>
             <button
+              aria-label={view === 'DAY' ? 'Next day' : 'Next week'}
               onClick={nextPeriod}
               className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
             >
@@ -129,7 +132,7 @@ export const AppointmentCalendarPage: React.FC = () => {
             return (
               <div
                 key={index}
-                className={`p-4 rounded-3xl border flex flex-col min-h-[350px] transition-all ${
+                className={`p-4 rounded-xl border flex flex-col min-h-[350px] transition-all ${
                   isToday ? 'bg-teal-50/50 border-teal-300 shadow-sm' : 'bg-white border-slate-200'
                 }`}
               >
@@ -137,7 +140,7 @@ export const AppointmentCalendarPage: React.FC = () => {
                   <span className="text-xs font-bold text-slate-500 uppercase">
                     {d.toLocaleDateString('en-US', { weekday: 'short' })}
                   </span>
-                  <span className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center ${
+                  <span className={`w-7 h-7 rounded-full text-xs font-semibold flex items-center justify-center ${
                     isToday ? 'bg-teal-600 text-white' : 'text-slate-800'
                   }`}>
                     {d.getDate()}
@@ -167,13 +170,13 @@ export const AppointmentCalendarPage: React.FC = () => {
                         </div>
                         <p className="font-semibold truncate">{appt.patient.user.name}</p>
 
-                        {(appt.status === 'CONFIRMED' || appt.status === 'IN_PROGRESS') && (
+                        {(['CONFIRMED', 'IN_PROGRESS', 'COMPLETED'].includes(appt.status)) && (
                           <Link
                             to={`/consultation/${appt.id}`}
                             className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 hover:text-teal-900 pt-1"
                           >
                             <Video className="w-3 h-3" />
-                            <span>Join</span>
+                            <span>{appt.status === 'COMPLETED' ? 'Review' : 'Join'}</span>
                           </Link>
                         )}
                       </div>
@@ -186,7 +189,7 @@ export const AppointmentCalendarPage: React.FC = () => {
         </div>
       ) : (
         /* Day View */
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div className="pb-3 border-b border-slate-100">
             <h3 className="text-base font-bold text-slate-900">
               Schedule for {currentDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
@@ -202,15 +205,15 @@ export const AppointmentCalendarPage: React.FC = () => {
                 .map((appt) => (
                   <div
                     key={appt.id}
-                    className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-4"
+                    className="p-4 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-4"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="w-14 h-14 rounded-2xl bg-teal-100 text-teal-800 font-bold text-xs flex flex-col items-center justify-center">
+                      <div className="w-14 h-14 rounded-lg bg-teal-100 text-teal-800 font-bold text-xs flex flex-col items-center justify-center">
                         <span>{new Date(appt.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
                       <div>
                         <h4 className="font-bold text-slate-900 text-sm">{appt.patient.user.name}</h4>
-                        <p className="text-xs text-slate-500">Ref: {appt.referenceId} • Status: {appt.status}</p>
+                        <p className="text-xs text-slate-500">{appt.referenceId} <AppointmentStatusLabel status={appt.status} /></p>
                         {appt.symptoms && <p className="text-xs text-slate-400 italic">"{appt.symptoms}"</p>}
                       </div>
                     </div>
@@ -220,7 +223,7 @@ export const AppointmentCalendarPage: React.FC = () => {
                       className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm"
                     >
                       <Video className="w-4 h-4" />
-                      <span>Start Call</span>
+                      <span>{appt.status === 'COMPLETED' ? 'Review Notes' : 'Start Call'}</span>
                     </Link>
                   </div>
                 ))

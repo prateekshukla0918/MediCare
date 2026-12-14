@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
+import { readCredential, verifySession } from '../modules/identity/session';
 
 // Express 5's default ParamsDictionary types values as `string | string[]`,
 // and req.query as ParsedQs. Both break Prisma's type inference downstream,
@@ -26,8 +26,7 @@ export const authenticateToken = async (
   res: Response,
   next: NextFunction
 ): Promise<void> => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const token = readCredential(req.headers);
 
   if (!token) {
     res.status(401).json({ error: 'Access token required' });
@@ -35,18 +34,21 @@ export const authenticateToken = async (
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'mediconnect_super_secure_jwt_secret_key_2026';
-    const decoded = jwt.verify(token, secret) as { id: string; email: string; role: string };
+    const session = await verifySession(token);
+    if (!session) {
+      res.status(403).json({ error: 'Invalid or expired session' });
+      return;
+    }
 
     const user = await prisma.user.findUnique({
-      where: { id: decoded.id },
+      where: { id: session.sub },
       include: {
         patientProfile: true,
         doctorProfile: true,
       },
     });
 
-    if (!user || user.status === 'SUSPENDED') {
+    if (!user || user.status === 'SUSPENDED' || !['PATIENT', 'DOCTOR', 'ADMIN'].includes(user.role)) {
       res.status(403).json({ error: 'User account suspended or not found' });
       return;
     }

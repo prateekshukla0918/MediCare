@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { Avatar } from '../../components/common/Avatar';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { 
   Search, 
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { DoctorProfile } from '../../types';
 import { Modal } from '../../components/common/Modal';
+import { useAppointmentSlots, useBookAppointment } from '../../features/appointments/queries';
 import { useAuth } from '../../context/AuthContext';
 
 export const FindDoctorsPage: React.FC = () => {
@@ -37,11 +39,14 @@ export const FindDoctorsPage: React.FC = () => {
   // Booking Modal State
   const [bookingDoctor, setBookingDoctor] = useState<DoctorProfile | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [availableSlots, setAvailableSlots] = useState<{ time: string; available: boolean }[]>([]);
+  const { data: slotData } = useAppointmentSlots(bookingDoctor?.id, selectedDate);
+  const availableSlots = slotData?.slots ?? [];
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [consultationType, setConsultationType] = useState<'VIDEO' | 'AUDIO' | 'CLINIC'>('VIDEO');
   const [symptoms, setSymptoms] = useState<string>('');
-  const [bookingLoading, setBookingLoading] = useState<boolean>(false);
+  const booking = useBookAppointment(user?.id);
+  const retry = useRef<{ payload: string; key: string } | null>(null);
+  const bookingLoading = booking.isPending;
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<boolean>(false);
 
@@ -86,25 +91,8 @@ export const FindDoctorsPage: React.FC = () => {
     setSearchParams({});
   };
 
-  // Fetch slots when booking doctor or date changes
-  useEffect(() => {
-    if (!bookingDoctor || !selectedDate) return;
-    const fetchSlots = async () => {
-      try {
-        const res = await fetch(`/api/doctors/${bookingDoctor.id}/slots?date=${selectedDate}`);
-        if (res.ok) {
-          const data = await res.json();
-          setAvailableSlots(data.slots || []);
-          setSelectedSlot(null);
-        }
-      } catch (err) {
-        console.error('Failed to fetch slots:', err);
-      }
-    };
-    fetchSlots();
-  }, [bookingDoctor, selectedDate]);
+  useEffect(() => setSelectedSlot(null), [bookingDoctor?.id, selectedDate]);
 
-  // Handle Booking Submit
   const handleConfirmBooking = async () => {
     if (!user) {
       navigate('/auth?mode=login');
@@ -115,31 +103,16 @@ export const FindDoctorsPage: React.FC = () => {
       return;
     }
 
-    setBookingLoading(true);
     setBookingError(null);
 
     try {
-      const token = localStorage.getItem('mediconnect_token');
-      const dateTime = `${selectedDate}T${selectedSlot}:00`;
-
-      const res = await fetch('/api/appointments', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          doctorId: bookingDoctor!.id,
-          dateTime,
-          consultationType,
-          symptoms,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to book appointment');
-      }
+      const doctorId = bookingDoctor?.id;
+      if (!doctorId) return;
+      const input = { doctorId, dateTime: `${selectedDate}T${selectedSlot}:00`, consultationType, symptoms };
+      const payload = JSON.stringify([user.id, input]);
+      if (retry.current?.payload !== payload) retry.current = { payload, key: crypto.randomUUID() };
+      await booking.mutateAsync({ ...input, requestKey: retry.current.key });
+      retry.current = null;
 
       setBookingSuccess(true);
       setTimeout(() => {
@@ -147,10 +120,8 @@ export const FindDoctorsPage: React.FC = () => {
         setBookingSuccess(false);
         navigate('/patient/appointments');
       }, 1800);
-    } catch (err: any) {
-      setBookingError(err.message);
-    } finally {
-      setBookingLoading(false);
+    } catch (err) {
+      setBookingError(err instanceof Error ? err.message : 'Failed to book appointment');
     }
   };
 
@@ -170,14 +141,14 @@ export const FindDoctorsPage: React.FC = () => {
       
       {/* Page Header */}
       <div className="space-y-2">
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Find Verified Doctors</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Find Verified Doctors</h1>
         <p className="text-sm text-slate-600">
-          Book immediate telemedicine consultations or schedule visits with board-certified healthcare professionals.
+          Browse doctor profiles and compare available appointments.
         </p>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
+      <div className="p-6 rounded-lg bg-white border border-slate-200 shadow-sm space-y-6">
         
         {/* Search input + Specialization pill filters */}
         <form onSubmit={handleSearchSubmit} className="flex gap-3">
@@ -187,13 +158,13 @@ export const FindDoctorsPage: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by doctor name, medical condition, or qualifications..."
+              placeholder="Search by name, specialty or qualification"
               className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-slate-800 placeholder:text-slate-400"
             />
           </div>
           <button
             type="submit"
-            className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm transition-all shadow-sm shadow-teal-600/20"
+            className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm transition-all shadow-sm "
           >
             Search
           </button>
@@ -205,6 +176,7 @@ export const FindDoctorsPage: React.FC = () => {
             <button
               key={spec}
               type="button"
+              aria-pressed={specialization === spec}
               onClick={() => setSpecialization(spec)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                 specialization === spec
@@ -224,6 +196,7 @@ export const FindDoctorsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Language</label>
             <select
+              aria-label="Language"
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               className="w-full p-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-white"
@@ -245,6 +218,7 @@ export const FindDoctorsPage: React.FC = () => {
             </div>
             <input
               type="range"
+              aria-label="Maximum consultation fee"
               min="50"
               max="200"
               step="10"
@@ -258,6 +232,7 @@ export const FindDoctorsPage: React.FC = () => {
           <div className="space-y-1">
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Sort By</label>
             <select
+              aria-label="Sort by"
               value={sort}
               onChange={(e) => setSort(e.target.value)}
               className="w-full p-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-white"
@@ -278,7 +253,7 @@ export const FindDoctorsPage: React.FC = () => {
           <p className="text-xs text-slate-500 font-medium">Finding verified practitioners...</p>
         </div>
       ) : doctors.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-white border border-slate-200 space-y-4">
+        <div className="p-12 text-center rounded-lg bg-white border border-slate-200 space-y-4">
           <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
             <Filter className="w-6 h-6" />
           </div>
@@ -299,15 +274,15 @@ export const FindDoctorsPage: React.FC = () => {
           {doctors.map((doctor) => (
             <div
               key={doctor.id}
-              className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4 group"
+              className="p-6 rounded-lg bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4 group"
             >
               <div className="space-y-4">
                 {/* Doctor Head Info */}
                 <div className="flex items-start gap-4">
-                  <img
-                    src={doctor.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(doctor.user.name)}&background=0D9488&color=fff`}
+                  <Avatar
+                    src={doctor.user.avatar}
                     alt={doctor.user.name}
-                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-teal-500/20 shrink-0"
+                    className="w-16 h-16 rounded-lg object-cover ring-2 ring-teal-500/20 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -392,8 +367,8 @@ export const FindDoctorsPage: React.FC = () => {
               <>
                 {/* Doctor Mini Banner */}
                 <div className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-100 flex items-center gap-3">
-                  <img
-                    src={bookingDoctor.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(bookingDoctor.user.name)}&background=0D9488&color=fff`}
+                  <Avatar
+                    src={bookingDoctor.user.avatar}
                     alt={bookingDoctor.user.name}
                     className="w-12 h-12 rounded-xl object-cover"
                   />
@@ -460,7 +435,7 @@ export const FindDoctorsPage: React.FC = () => {
                 {/* Available Slots */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700 block">Available Time Slots</label>
+                    <label className="text-xs font-semibold text-slate-700 block">Available Time Slots {slotData?.timeZone && `(${slotData.timeZone})`}</label>
                     <span className="text-[11px] text-slate-400">All times in local timezone</span>
                   </div>
 
@@ -524,7 +499,7 @@ export const FindDoctorsPage: React.FC = () => {
                     type="button"
                     disabled={bookingLoading || !selectedSlot}
                     onClick={handleConfirmBooking}
-                    className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-md shadow-teal-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-md  transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {bookingLoading ? 'Reserving...' : 'Confirm & Book Appointment'}
                   </button>

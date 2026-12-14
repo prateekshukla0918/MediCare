@@ -1,3 +1,4 @@
+import { Avatar } from '../../components/common/Avatar';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Calendar, CheckCircle, AlertCircle, ArrowRight } from 'lucide-react';
@@ -34,7 +35,7 @@ export const FollowUpsPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Follow-Up Care</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Follow-Up Care</h1>
         <p className="text-sm text-slate-600">Track recommended clinical reviews and re-evaluations from your attending doctors.</p>
       </div>
 
@@ -44,7 +45,7 @@ export const FollowUpsPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading follow-up schedule...</p>
         </div>
       ) : followUps.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-3">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-3">
           <Clock className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No follow-ups currently required</h3>
           <p className="text-xs text-slate-500">
@@ -58,13 +59,13 @@ export const FollowUpsPage: React.FC = () => {
             return (
               <div
                 key={fu.id}
-                className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-6"
+                className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-6"
               >
                 <div className="flex items-start gap-4">
-                  <img
-                    src={fu.doctor.user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(fu.doctor.user.name)}&background=0D9488&color=fff`}
+                  <Avatar
+                    src={fu.doctor.user.avatar}
                     alt={fu.doctor.user.name}
-                    className="w-14 h-14 rounded-2xl object-cover ring-2 ring-teal-500/20 shrink-0"
+                    className="w-14 h-14 rounded-lg object-cover ring-2 ring-teal-500/20 shrink-0"
                   />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">

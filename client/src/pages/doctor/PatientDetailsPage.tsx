@@ -1,3 +1,6 @@
+import { Avatar } from '../../components/common/Avatar';
+import { HistorySearch } from '../../features/timeline/HistorySearch';
+import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
@@ -117,17 +120,17 @@ export const PatientDetailsPage: React.FC = () => {
       </Link>
 
       {/* Patient Header Card */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="flex items-center gap-5">
-          <img
-            src={profile?.user?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.user?.name || 'Patient')}&background=0D9488&color=fff`}
+          <Avatar
+            src={profile?.user?.avatar}
             alt={profile?.user?.name}
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl object-cover ring-2 ring-teal-500/20"
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover ring-2 ring-teal-500/20"
           />
           <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold text-slate-900">{profile?.user?.name}</h1>
+            <h1 className="text-2xl font-semibold text-slate-900">{profile?.user?.name}</h1>
             <p className="text-xs text-slate-500">
-              DOB: {profile?.dob || '1992'} • Gender: {profile?.gender || 'Not specified'} • Blood Group: <strong className="text-slate-800">{profile?.bloodGroup || 'O+'}</strong>
+              DOB: {profile?.dob || 'Not recorded'} • Gender: {profile?.gender || 'Not specified'} • Blood Group: <strong className="text-slate-800">{profile?.bloodGroup || 'Not recorded'}</strong>
             </p>
             <p className="text-xs text-slate-400">
               {profile?.user?.email} • {profile?.user?.phone || 'No phone'}
@@ -153,17 +156,17 @@ export const PatientDetailsPage: React.FC = () => {
 
       {/* Clinical Health Snapshot */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="p-5 rounded-2xl bg-rose-50/60 border border-rose-100 space-y-1">
+        <div className="p-5 rounded-lg bg-rose-50/60 border border-rose-100 space-y-1">
           <span className="text-[11px] font-bold text-rose-800 uppercase tracking-wider block">Known Allergies</span>
           <p className="text-xs font-semibold text-rose-950">{profile?.allergies || 'No allergies recorded'}</p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-1">
+        <div className="p-5 rounded-lg bg-blue-50/60 border border-blue-100 space-y-1">
           <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block">Chronic Conditions</span>
           <p className="text-xs font-semibold text-blue-950">{profile?.chronicConditions || 'None reported'}</p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+        <div className="p-5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Emergency Contact</span>
           <p className="text-xs font-semibold text-slate-800">{profile?.emergencyContact || 'No emergency contact set'}</p>
         </div>
@@ -173,7 +176,7 @@ export const PatientDetailsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         
         {/* Uploaded Records */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <FileCheck className="w-4 h-4 text-teal-600" />
@@ -186,7 +189,7 @@ export const PatientDetailsPage: React.FC = () => {
           ) : (
             <div className="space-y-3">
               {records.map((r) => (
-                <div key={r.id} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
+                <div key={r.id} className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
                   <div>
                     <span className="text-[10px] font-bold text-teal-700 bg-teal-100/60 px-2 py-0.5 rounded">
                       {r.category.replace('_', ' ')}
@@ -209,7 +212,7 @@ export const PatientDetailsPage: React.FC = () => {
         </div>
 
         {/* Prescriptions History */}
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <FileText className="w-4 h-4 text-blue-600" />
@@ -222,7 +225,7 @@ export const PatientDetailsPage: React.FC = () => {
           ) : (
             <div className="space-y-3">
               {prescriptions.map((rx) => (
-                <div key={rx.id} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
+                <div key={rx.id} className="p-3.5 rounded-lg bg-slate-50 border border-slate-100 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-teal-800 bg-teal-100/60 px-2 py-0.5 rounded">
                       {rx.referenceNo}
@@ -248,6 +251,9 @@ export const PatientDetailsPage: React.FC = () => {
       </div>
 
       {/* Follow-up Recommendation Modal */}
+      <PatientTimeline patientId={id} />
+      {id && <HistorySearch key={id} patientId={id} />}
+
       {isFollowUpModalOpen && (
         <Modal
           isOpen={isFollowUpModalOpen}

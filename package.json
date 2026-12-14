@@ -6,9 +6,15 @@
     "dev:server": "cd server && npm run dev",
     "dev:client": "cd client && npm run dev",
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "setup": "cd server && npm run prisma:push && npm run prisma:seed"
+    "setup": "cd server && npm run prisma:push && npm run prisma:seed",
+    "verify:api": "npm --prefix server run build && npm --prefix server test",
+    "verify:browser": "npm --prefix server run build && playwright test",
+    "verify:load": "npm --prefix server run build && node tests/load/run.cjs",
+    "verify:benchmark": "bash tests/load/verify.sh"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^8.2.2"
   }
 }

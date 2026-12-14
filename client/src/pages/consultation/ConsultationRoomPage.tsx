@@ -20,7 +20,22 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
+import { requestJson } from '../../lib/api';
+import { SoapReview } from '../../features/consultation/SoapReview';
+import { RecordingConsent } from '../../features/consultation/RecordingConsent';
+import { usePeerCall } from '../../features/consultation/usePeerCall';
 import { Appointment } from '../../types';
+import { Modal } from '../../components/common/Modal';
+
+interface ChatMessage {
+  id: number;
+  appointmentId: string;
+  clientId: string;
+  sender: string;
+  text: string;
+  time: string;
+  isDoctor: boolean;
+}
 
 export const ConsultationRoomPage: React.FC = () => {
   const { appointmentId } = useParams<{ appointmentId: string }>();
@@ -34,12 +49,14 @@ export const ConsultationRoomPage: React.FC = () => {
   // Video / Audio Media State
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
-  const [isScreenSharing, setIsScreenSharing] = useState(false);
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const call = usePeerCall(socket, appointmentId, user?.role, appointment?.status === 'IN_PROGRESS');
+  const isScreenSharing = call.sharing;
+  const hasCameraPermission = !!call.localStream?.getVideoTracks().length;
 
   // Call state
   const [callDuration, setCallDuration] = useState(0);
-  const [isConnected, setIsConnected] = useState(true);
+  const isConnected = call.state === 'Connected';
+  const [manualPlayback, setManualPlayback] = useState(false);
   const [activeTab, setActiveTab] = useState<'NOTES' | 'CHAT'>('NOTES');
 
   // Clinical Notes & Diagnosis (Doctor)
@@ -47,24 +64,21 @@ export const ConsultationRoomPage: React.FC = () => {
   const [diagnosis, setDiagnosis] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [saveNoteSuccess, setSaveNoteSuccess] = useState(false);
+  const [confirmingCompletion, setConfirmingCompletion] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   // Live in-call chat
-  const [chatMessages, setChatMessages] = useState<
-    Array<{ sender: string; text: string; time: string; isDoctor: boolean }>
-  >([
-    {
-      sender: 'System',
-      text: 'Encrypted WebRTC consultation session started. Audio and video streams are protected.',
-      time: 'Just now',
-      isDoctor: false,
-    },
-  ]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [inputMessage, setInputMessage] = useState('');
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [sendingChat, setSendingChat] = useState(false);
+  const pendingChat = useRef<{ text: string; clientId: string } | null>(null);
 
   // Refs for video elements
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
+
 
   // Fetch Appointment & Initialize consultation
   useEffect(() => {
@@ -106,39 +120,21 @@ export const ConsultationRoomPage: React.FC = () => {
     initConsultation();
   }, [appointmentId, token]);
 
-  // Handle WebRTC media stream initialization
   useEffect(() => {
-    let stream: MediaStream | null = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = call.localStream;
+  }, [call.localStream, loading]);
 
-    const setupMedia = async () => {
-      try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: true,
-          });
-          localStreamRef.current = stream;
-          if (localVideoRef.current) {
-            localVideoRef.current.srcObject = stream;
-          }
-          setHasCameraPermission(true);
-        } else {
-          setHasCameraPermission(false);
-        }
-      } catch (err) {
-        console.warn('Camera access denied or headless, using simulated stream:', err);
-        setHasCameraPermission(false);
-      }
-    };
-
-    setupMedia();
-
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
-      }
-    };
-  }, []);
+  useEffect(() => {
+    const video = remoteVideoRef.current;
+    if (!video) return;
+    let current = true;
+    video.srcObject = call.remoteStream;
+    if (call.remoteStream?.getTracks().length) {
+      void video.play().then(() => { if (current) setManualPlayback(false); })
+        .catch(() => { if (current) setManualPlayback(true); });
+    }
+    return () => { current = false; };
+  }, [call.remoteStream, loading]);
 
   // Timer
   useEffect(() => {
@@ -148,60 +144,88 @@ export const ConsultationRoomPage: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Socket.IO Room Joining and Chat handling
   useEffect(() => {
-    if (!socket || !appointmentId || !user) return;
+    if (!socket || !appointmentId || !user?.id || !appointment) return;
+    const controller = new AbortController();
+    let cursor: number | undefined;
+    let requesting = false;
+    setChatMessages([]);
+    pendingChat.current = null;
 
-    socket.emit('join_consultation', {
-      consultationId: appointmentId,
-      role: user.role,
-      name: user.name,
-    });
-
-    socket.on('consultation_chat', (msg: any) => {
-      setChatMessages((prev) => [...prev, msg]);
-    });
-
-    return () => {
-      socket.emit('leave_consultation', {
-        consultationId: appointmentId,
-        name: user.name,
+    const merge = (messages: ChatMessage[]) => {
+      setChatMessages((previous) => {
+        const combined = new Map(previous.map((item) => [item.id, item]));
+        for (const item of messages) if (item.appointmentId === appointmentId) combined.set(item.id, item);
+        return [...combined.values()].sort((a, b) => a.id - b.id);
       });
-      socket.off('consultation_chat');
     };
-  }, [socket, appointmentId, user]);
+
+    const load = async () => {
+      if (requesting) return;
+      requesting = true;
+      try {
+        let more = true;
+        while (more && !controller.signal.aborted) {
+          const query = cursor === undefined ? '' : `?after=${cursor}`;
+          const page = await requestJson<{ messages: ChatMessage[]; hasMore: boolean }>(
+            `/api/consultations/${appointmentId}/messages${query}`, { signal: controller.signal },
+          );
+          if (controller.signal.aborted) return;
+          merge(page.messages);
+          cursor = page.messages[page.messages.length - 1]?.id ?? cursor;
+          more = page.hasMore;
+        }
+      } catch {
+        if (!controller.signal.aborted) setChatError('Could not refresh chat history.');
+      } finally {
+        requesting = false;
+      }
+    };
+
+    const receive = (message: ChatMessage) => merge([message]);
+    socket.on('connect', load);
+    socket.on('consultation_chat', receive);
+    void load();
+    return () => {
+      controller.abort();
+      socket.off('connect', load);
+      socket.off('consultation_chat', receive);
+    };
+  }, [socket, appointmentId, user?.id, appointment?.id]);
 
   const toggleAudio = () => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getAudioTracks().forEach((t) => (t.enabled = isAudioMuted));
+    if (call.localStream) {
+      call.localStream.getAudioTracks().forEach((t) => (t.enabled = isAudioMuted));
     }
     setIsAudioMuted(!isAudioMuted);
   };
 
   const toggleVideo = () => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getVideoTracks().forEach((t) => (t.enabled = isVideoOff));
+    if (call.localStream) {
+      call.localStream.getVideoTracks().forEach((t) => (t.enabled = isVideoOff));
     }
     setIsVideoOff(!isVideoOff);
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputMessage.trim() || !socket || !user) return;
-
-    const msg = {
-      sender: user.name,
-      text: inputMessage.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      isDoctor: user.role === 'DOCTOR',
-    };
-
-    socket.emit('consultation_chat', {
-      consultationId: appointmentId,
-      message: msg,
-    });
-
-    setInputMessage('');
+  const handleSendMessage = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = inputMessage.trim();
+    if (!text || !socket?.connected || !appointmentId || sendingChat) return;
+    if (pendingChat.current?.text !== text) pendingChat.current = { text, clientId: crypto.randomUUID() };
+    setSendingChat(true);
+    setChatError(null);
+    try {
+      await socket.timeout(5000).emitWithAck('consultation_chat', {
+        consultationId: appointmentId,
+        message: pendingChat.current,
+      });
+      setInputMessage('');
+      pendingChat.current = null;
+    } catch {
+      setChatError('Message could not be confirmed. Retry to avoid sending it twice.');
+    } finally {
+      setSendingChat(false);
+    }
   };
 
   const handleSaveNotes = async () => {
@@ -227,29 +251,37 @@ export const ConsultationRoomPage: React.FC = () => {
     }
   };
 
-  const handleEndConsultation = async () => {
+  const handleEndConsultation = () => {
     if (!token || !appointmentId) return;
-    const confirmEnd = confirm('Are you sure you want to conclude and finalize this video consultation?');
-    if (!confirmEnd) return;
+    if (user?.role !== 'DOCTOR') {
+      navigate('/patient/appointments');
+      return;
+    }
+    if (appointment?.status === 'COMPLETED') {
+      navigate('/doctor/calendar');
+      return;
+    }
+    setCompletionError(null);
+    setConfirmingCompletion(true);
+  };
 
+  const completeConsultation = async () => {
+    if (!appointmentId || completing) return;
+    setCompleting(true);
     try {
-      await fetch(`/api/consultations/${appointmentId}/end`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const result = await requestJson<{ appointment: Appointment; consultation: Appointment['consultation'] }>(
+        `/api/consultations/${appointmentId}/end`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clinicalNotes, diagnosis }),
         },
-        body: JSON.stringify({ clinicalNotes, diagnosis }),
-      });
-
-      if (user?.role === 'DOCTOR') {
-        navigate('/doctor/dashboard');
-      } else {
-        navigate('/patient/appointments');
-      }
+      );
+      setAppointment((previous) => previous ? { ...previous, ...result.appointment, consultation: result.consultation } : previous);
+      setConfirmingCompletion(false);
     } catch (err) {
-      console.error('Failed to complete consultation:', err);
-      navigate('/');
+      setCompletionError(err instanceof Error ? err.message : 'Could not complete the consultation');
+    } finally {
+      setCompleting(false);
     }
   };
 
@@ -263,7 +295,7 @@ export const ConsultationRoomPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center space-y-3">
         <div className="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-slate-400 font-mono">Securing WebRTC signaling connection...</p>
+        <p className="text-xs text-slate-300 font-mono">Securing WebRTC signaling connection...</p>
       </div>
     );
   }
@@ -273,82 +305,86 @@ export const ConsultationRoomPage: React.FC = () => {
   const remoteRoleLabel = isDoctor ? 'Patient' : 'Attending Physician';
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-slate-950 text-white flex flex-col">
+    <div className="consultation-room">
+      <Modal isOpen={confirmingCompletion} title="Complete consultation" onClose={() => {
+        if (!completing) setConfirmingCompletion(false);
+      }}>
+        <p>This ends the call and saves the current clinical notes.</p>
+        {completionError && <p role="alert" className="mt-3 text-rose-700">{completionError}</p>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn btn-secondary" disabled={completing} onClick={() => setConfirmingCompletion(false)}>Keep visit open</button>
+          <button type="button" className="btn btn-danger" disabled={completing} onClick={() => void completeConsultation()}>{completing ? 'Completing…' : 'Complete visit'}</button>
+        </div>
+      </Modal>
       
       {/* Top Session Bar */}
-      <div className="px-6 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+      <div className="consultation-header">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center">
             <Video className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-white">Consultation with {remotePersonName}</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono text-[10px] font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>LIVE</span>
+            <div className="consultation-heading">
+              <h1>Consultation with {remotePersonName}</h1>
+              <span className="consultation-state" role="status">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 "></span>
+                <span>{call.state}</span>
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">Ref: {appointment?.referenceId || 'APT-2026'}</p>
+            {appointment?.referenceId && <p className="text-xs text-slate-300">{appointment.referenceId}</p>}
           </div>
         </div>
 
         {/* Timer & Encryption Tag */}
         <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 font-mono">
+          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 font-mono">
             <Clock className="w-4 h-4 text-teal-400" />
             <span className="font-bold text-white text-sm">{formatTimer(callDuration)}</span>
           </div>
 
-          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-teal-400 text-xs font-medium border border-slate-700">
+          <div className="consultation-quality">
             <ShieldCheck className="w-4 h-4" />
-            <span>256-bit WebRTC Encrypted</span>
+            <span title={`Loss ${call.metrics.lossPercent}% · RTT ${call.metrics.rttMs} ms · Jitter ${call.metrics.jitterMs} ms · ${call.metrics.bitrateKbps} kbps`}>{isConnected ? call.quality : 'Connecting'}</span>
           </div>
 
           <button
             onClick={handleEndConsultation}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition-all"
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md  transition-all"
           >
             <PhoneOff className="w-4 h-4" />
-            <span>{isDoctor ? 'End & Finalize' : 'Leave Call'}</span>
+            <span>{isDoctor ? appointment?.status === 'COMPLETED' ? 'Back to Calendar' : 'End & Finalize' : 'Leave Call'}</span>
           </button>
         </div>
       </div>
 
       {/* Main Grid: Video Stage & Contextual Panel */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      <div className="consultation-layout">
         
         {/* Left Video Stage */}
-        <div className="lg:col-span-8 p-4 sm:p-6 flex flex-col justify-between relative bg-slate-950">
+        <div className="consultation-stage">
           
           {/* Main Remote Video Window */}
-          <div className="flex-1 relative rounded-3xl bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center min-h-[380px] shadow-2xl">
+          <div className="consultation-video">
             
-            {/* Simulated Remote Stream / Video Feed */}
-            <div className="text-center space-y-4">
-              <div className="w-28 h-28 rounded-full bg-gradient-to-tr from-teal-600 to-teal-400 flex items-center justify-center text-white mx-auto shadow-2xl ring-4 ring-teal-500/20">
-                <span className="text-3xl font-bold">
-                  {remotePersonName?.charAt(0) || 'P'}
-                </span>
+            <video
+              ref={remoteVideoRef}
+              data-testid="remote-media"
+              autoPlay
+              playsInline
+              className={isConnected && call.remoteStream?.getVideoTracks().length ? 'absolute inset-0 h-full w-full object-cover' : 'sr-only'}
+            />
+            {(!isConnected || !call.remoteStream?.getVideoTracks().length) && (
+              <div className="consultation-waiting">
+                <div className="consultation-placeholder">
+                  <span className="text-3xl font-bold">{remotePersonName?.charAt(0) || 'P'}</span>
+                </div>
+                <h3 className="font-semibold text-slate-100">{remotePersonName}</h3>
+                <p className="text-xs text-teal-400">{remoteRoleLabel} · {call.state}</p>
               </div>
-              <div className="space-y-1">
-                <h3 className="text-lg font-bold text-white">{remotePersonName}</h3>
-                <span className="text-xs text-teal-400 font-semibold">{remoteRoleLabel}</span>
-                <p className="text-[11px] text-slate-500 font-mono">Audio & Video Active • 1080p WebRTC Stream</p>
-              </div>
-
-              {/* Pulsing Audio Waves Indicator */}
-              <div className="flex items-center justify-center gap-1 pt-2">
-                <span className="w-1 h-3 bg-teal-400 rounded-full animate-bounce"></span>
-                <span className="w-1 h-6 bg-teal-400 rounded-full animate-bounce delay-75"></span>
-                <span className="w-1 h-4 bg-teal-400 rounded-full animate-bounce delay-150"></span>
-                <span className="w-1 h-7 bg-teal-400 rounded-full animate-bounce delay-100"></span>
-                <span className="w-1 h-3 bg-teal-400 rounded-full animate-bounce delay-200"></span>
-              </div>
-            </div>
+            )}
 
             {/* Self View (Picture-in-Picture) */}
-            <div className="absolute bottom-4 right-4 w-40 sm:w-48 aspect-video rounded-2xl bg-slate-800 border-2 border-teal-500/40 shadow-2xl overflow-hidden z-20">
+            <div className="consultation-self">
               {hasCameraPermission ? (
                 <video
                   ref={localVideoRef}
@@ -360,7 +396,7 @@ export const ConsultationRoomPage: React.FC = () => {
               ) : null}
 
               {(!hasCameraPermission || isVideoOff) && (
-                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-slate-400 space-y-1">
+                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-slate-300 space-y-1">
                   <User className="w-6 h-6" />
                   <span className="text-[10px] font-semibold">{user?.name} (You)</span>
                   {isVideoOff && <span className="text-[9px] text-rose-400">Camera Off</span>}
@@ -373,79 +409,100 @@ export const ConsultationRoomPage: React.FC = () => {
             </div>
 
             {/* Remote Info Tag */}
-            <div className="absolute top-4 left-4 px-3 py-1.5 rounded-xl bg-slate-900/80 backdrop-blur-sm border border-slate-700/60 text-xs flex items-center gap-2">
+            <div className="absolute top-4 left-4 px-3 py-1.5 rounded-xl bg-slate-900/80  border border-slate-700/60 text-xs flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               <span className="font-semibold text-slate-200">{remotePersonName}</span>
             </div>
           </div>
 
+          {manualPlayback && (
+            <button type="button" className="mt-2 text-xs font-semibold text-teal-300" onClick={() => {
+              void remoteVideoRef.current?.play().then(() => setManualPlayback(false)).catch(() => {});
+            }}>Play remote media</button>
+          )}
+          {call.state === 'Connection failed' && (
+            <button type="button" className="mt-2 text-xs font-semibold text-teal-300" onClick={call.retry}>Reconnect media</button>
+          )}
+          {call.mediaError && <p role="status" className="pt-2 text-center text-xs text-slate-300">{call.mediaError}</p>}
+
+          {appointmentId && user && (
+            <RecordingConsent appointmentId={appointmentId} userId={user.id} role={user.role} stream={call.localStream}
+              active={appointment?.status === 'IN_PROGRESS'} />
+          )}
+
+          {appointment?.status === 'COMPLETED' && user?.role === 'DOCTOR' && appointmentId && (
+            <div className="mt-3"><SoapReview appointmentId={appointmentId} userId={user.id} /></div>
+          )}
           {/* Media Control Dock */}
-          <div className="pt-4 flex items-center justify-center gap-3">
+          <div className="consultation-controls" aria-label="Media controls" role="group">
             <button
               onClick={toggleAudio}
-              className={`p-3.5 rounded-2xl border transition-all ${
+              className={`p-3.5 rounded-lg border transition-all ${
                 isAudioMuted
                   ? 'bg-rose-600/20 border-rose-500 text-rose-400'
                   : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
               }`}
               title={isAudioMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+              aria-label={isAudioMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+              aria-pressed={isAudioMuted}
             >
-              {isAudioMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              {isAudioMuted ? <MicOff size={19} aria-hidden /> : <Mic size={19} aria-hidden />}<span>Mic</span>
             </button>
 
             <button
               onClick={toggleVideo}
-              className={`p-3.5 rounded-2xl border transition-all ${
+              className={`p-3.5 rounded-lg border transition-all ${
                 isVideoOff
                   ? 'bg-rose-600/20 border-rose-500 text-rose-400'
                   : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
               }`}
               title={isVideoOff ? 'Turn Camera On' : 'Turn Camera Off'}
+              aria-label={isVideoOff ? 'Turn Camera On' : 'Turn Camera Off'}
+              aria-pressed={isVideoOff}
             >
-              {isVideoOff ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+              {isVideoOff ? <VideoOff size={19} aria-hidden /> : <Video size={19} aria-hidden />}<span>Camera</span>
             </button>
 
             <button
-              onClick={() => setIsScreenSharing(!isScreenSharing)}
-              className={`p-3.5 rounded-2xl border transition-all ${
+              onClick={() => void call.shareScreen()}
+              disabled={!isConnected}
+              className={`p-3.5 rounded-lg border transition-all ${
                 isScreenSharing
                   ? 'bg-teal-600/20 border-teal-500 text-teal-400'
                   : 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
               }`}
-              title="Share Screen"
+              title={isScreenSharing ? 'Stop Sharing Screen' : 'Share Screen'}
+              aria-label={isScreenSharing ? 'Stop Sharing Screen' : 'Share Screen'}
+              aria-pressed={isScreenSharing}
             >
-              <Share2 className="w-5 h-5" />
+              <Share2 size={19} aria-hidden /><span>Share</span>
             </button>
 
-            <button
-              onClick={handleEndConsultation}
-              className="px-6 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-600/30 transition-all hover:scale-105"
-            >
-              <PhoneOff className="w-5 h-5" />
-              <span className="hidden sm:inline">End Session</span>
-            </button>
+
           </div>
 
         </div>
 
         {/* Right Contextual Panel: Notes & Chat */}
-        <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900/90 flex flex-col justify-between">
+        <div className="consultation-panel">
           
           {/* Panel Tabs */}
           <div className="p-3 border-b border-slate-800 grid grid-cols-2 gap-2 text-xs font-semibold">
             <button
+              aria-pressed={activeTab === 'NOTES'}
               onClick={() => setActiveTab('NOTES')}
               className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'NOTES' ? 'bg-slate-800 text-teal-400 shadow-sm' : 'text-slate-400 hover:text-white'
+                activeTab === 'NOTES' ? 'bg-slate-800 text-teal-400 shadow-sm' : 'text-slate-300 hover:text-white'
               }`}
             >
               <FileText className="w-4 h-4" />
               <span>{isDoctor ? 'Clinical Notes' : 'Visit Overview'}</span>
             </button>
             <button
+              aria-pressed={activeTab === 'CHAT'}
               onClick={() => setActiveTab('CHAT')}
               className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'CHAT' ? 'bg-slate-800 text-teal-400 shadow-sm' : 'text-slate-400 hover:text-white'
+                activeTab === 'CHAT' ? 'bg-slate-800 text-teal-400 shadow-sm' : 'text-slate-300 hover:text-white'
               }`}
             >
               <MessageSquare className="w-4 h-4" />
@@ -511,21 +568,21 @@ export const ConsultationRoomPage: React.FC = () => {
                   </>
                 ) : (
                   <div className="space-y-4">
-                    <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-2">
+                    <div className="p-4 rounded-lg bg-slate-800/80 border border-slate-700 space-y-2">
                       <span className="text-[10px] font-bold text-teal-400 uppercase tracking-wider">Your Doctor</span>
                       <h4 className="text-sm font-bold text-white">{appointment?.doctor.user.name}</h4>
-                      <p className="text-xs text-slate-400">{appointment?.doctor.specialization}</p>
-                      <p className="text-[11px] text-slate-500">{appointment?.doctor.qualifications}</p>
+                      <p className="text-xs text-slate-300">{appointment?.doctor.specialization}</p>
+                      <p className="text-[11px] text-slate-300">{appointment?.doctor.qualifications}</p>
                     </div>
 
                     {appointment?.symptoms && (
-                      <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-1">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Your Reported Concern</span>
+                      <div className="p-4 rounded-lg bg-slate-800/80 border border-slate-700 space-y-1">
+                        <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Your Reported Concern</span>
                         <p className="text-xs text-slate-300">"{appointment.symptoms}"</p>
                       </div>
                     )}
 
-                    <div className="p-4 rounded-2xl bg-teal-950/40 border border-teal-800/60 text-xs text-teal-300 space-y-1">
+                    <div className="p-4 rounded-lg bg-teal-950/40 border border-teal-800/60 text-xs text-teal-300 space-y-1">
                       <span className="font-bold block">Patient Telemedicine Instructions:</span>
                       <p className="leading-relaxed">
                         Please remain in a quiet, well-lit room. Your doctor can issue prescriptions and diagnostic follow-up orders directly to your portal upon completing the visit.
@@ -537,20 +594,20 @@ export const ConsultationRoomPage: React.FC = () => {
             ) : (
               /* Live Chat */
               <div className="space-y-3">
-                {chatMessages.map((msg, index) => (
+                {chatMessages.map((msg) => (
                   <div
-                    key={index}
-                    className={`p-3 rounded-2xl text-xs space-y-1 ${
+                    key={msg.id}
+                    className={`p-3 rounded-lg text-xs space-y-1 ${
                       msg.sender === user?.name
                         ? 'bg-teal-600 text-white ml-6'
                         : msg.sender === 'System'
-                        ? 'bg-slate-800 text-slate-400 text-center'
+                        ? 'bg-slate-800 text-slate-300 text-center'
                         : 'bg-slate-800 text-slate-200 mr-6'
                     }`}
                   >
                     <div className="flex justify-between items-center text-[10px] opacity-80">
                       <span className="font-bold">{msg.sender}</span>
-                      <span>{msg.time}</span>
+                      <span>{new Date(msg.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                     <p className="leading-relaxed">{msg.text}</p>
                   </div>
@@ -561,23 +618,28 @@ export const ConsultationRoomPage: React.FC = () => {
           </div>
 
           {/* Chat Input if Chat Tab is Active */}
-          {activeTab === 'CHAT' && (
+          {activeTab === 'CHAT' && (<>
+            {chatError && <p role="alert" className="px-3 text-xs text-rose-300">{chatError}</p>}
             <form onSubmit={handleSendMessage} className="p-3 border-t border-slate-800 flex gap-2">
               <input
                 type="text"
                 value={inputMessage}
+                maxLength={2000}
                 onChange={(e) => setInputMessage(e.target.value)}
-                placeholder="Type a message to peer..."
-                className="flex-1 p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                placeholder="Write a message"
+                aria-label="Consultation message"
+                className="flex-1 p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-teal-500"
               />
               <button
                 type="submit"
+                aria-label="Send message"
+                disabled={sendingChat || !socket?.connected}
                 className="p-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white"
               >
                 <Send className="w-4 h-4" />
               </button>
             </form>
-          )}
+          </>)}
 
         </div>
 

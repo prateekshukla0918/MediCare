@@ -23,6 +23,10 @@ model User {
   doctorProfile  DoctorProfile?
   notifications  Notification[]
   auditLogs      AuditLog[]
+  sessions       AuthSession[]
+  bookingRequests BookingRequest[]
+  chatMessages    ConsultationMessage[]
+  audioSegments   CaptureSegment[]
 }
 
 model PatientProfile {
@@ -44,6 +48,7 @@ model PatientProfile {
   prescriptions  Prescription[]
   followUps      FollowUp[]
   consultations  Consultation[]
+  waitlist       WaitlistEntry[]
 }
 
 model DoctorProfile {
@@ -58,6 +63,7 @@ model DoctorProfile {
   fee                Float                @default(50)
   languages          String               @default("English")
   clinicHospital     String?
+  timeZone           String               @default("UTC")
   verificationStatus String               @default("PENDING") // PENDING, VERIFIED, REJECTED
   verificationNotes  String?
   verificationDoc    String?
@@ -69,6 +75,7 @@ model DoctorProfile {
   prescriptions  Prescription[]
   followUps      FollowUp[]
   consultations  Consultation[]
+  waitlist       WaitlistEntry[]
 }
 
 model DoctorAvailability {
@@ -92,7 +99,9 @@ model Appointment {
   doctor           DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   dateTime         DateTime
   endTime          DateTime
-  status           String         @default("CONFIRMED") // PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW
+  blockedUntil     DateTime?
+  version          Int            @default(0)
+  status           String         @default("CONFIRMED") // PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW, HELD
   consultationType String         @default("VIDEO") // VIDEO, AUDIO, CLINIC
   symptoms         String?
   cancelReason     String?
@@ -101,6 +110,11 @@ model Appointment {
   updatedAt        DateTime       @updatedAt
 
   consultation Consultation?
+  waitlistOffer WaitlistOffer?
+  messages     ConsultationMessage[]
+  capture      ConsultationCapture?
+  soapDrafts   SoapDraft[]
+  signedNotes  SignedClinicalNote[]
 }
 
 model Consultation {
@@ -113,7 +127,7 @@ model Consultation {
   patient       PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
   clinicalNotes String?
   diagnosis     String?
-  status        String         @default("SCHEDULED") // SCHEDULED, IN_PROGRESS, COMPLETED
+  status        String         @default("SCHEDULED") // SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED
   startedAt     DateTime?
   endedAt       DateTime?
   createdAt     DateTime       @default(now())
@@ -199,4 +213,157 @@ model AuditLog {
   ipAddress  String?
   details    String?
   createdAt  DateTime @default(now())
+}
+
+
+model AuthSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+
+model BookingRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  digest    String
+  response  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([createdAt])
+}
+
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  kind        String
+  resourceId  String
+  revision    Int?
+  dueAt       DateTime
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+  processed   ProcessedEvent?
+
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String      @id
+  event       OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  processedAt DateTime    @default(now())
+}
+
+
+model WaitlistEntry {
+  id          String         @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId    String
+  doctor      DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  earliest    DateTime
+  latest      DateTime
+  status      String         @default("PENDING")
+  createdAt   DateTime       @default(now())
+  offers      WaitlistOffer[]
+
+  @@unique([patientId, doctorId])
+  @@index([doctorId, status, createdAt])
+}
+
+model WaitlistOffer {
+  id             String        @id @default(cuid())
+  entryId        String
+  entry          WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  appointmentId  String        @unique
+  appointment    Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime
+  status         String        @default("OPEN")
+
+  @@index([entryId, status])
+}
+
+
+model ConsultationMessage {
+  id            Int         @id @default(autoincrement())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  senderId      String
+  sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  clientId      String
+  senderName    String
+  senderRole    String
+  text          String
+  createdAt     DateTime    @default(now())
+
+  @@unique([appointmentId, senderId, clientId])
+  @@index([appointmentId, id])
+}
+
+
+model ConsultationCapture {
+  appointmentId String         @id
+  appointment   Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patientAllows Boolean        @default(false)
+  doctorAllows  Boolean        @default(false)
+  revision      Int            @default(0)
+  segments      CaptureSegment[]
+  updatedAt     DateTime       @updatedAt
+}
+
+model CaptureSegment {
+  id            String              @id @default(cuid())
+  appointmentId String
+  capture       ConsultationCapture @relation(fields: [appointmentId], references: [appointmentId], onDelete: Cascade)
+  speakerId     String
+  speaker       User                @relation(fields: [speakerId], references: [id], onDelete: Cascade)
+  speakerRole   String
+  clientId      String
+  revision      Int
+  rawKey        String?
+  mime          String
+  state         String              @default("PENDING")
+  provider      String?
+  transcript    String?
+  createdAt     DateTime            @default(now())
+
+  @@unique([appointmentId, speakerId, clientId])
+  @@index([appointmentId, state, createdAt])
+}
+
+
+model SoapDraft {
+  id             String   @id @default(cuid())
+  appointmentId  String
+  appointment    Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  sourceRevision Int
+  status         String   @default("PENDING")
+  provider       String
+  content        String?
+  sourceIds      String?
+  createdAt      DateTime @default(now())
+  signed         SignedClinicalNote?
+
+  @@index([appointmentId, createdAt])
+}
+
+model SignedClinicalNote {
+  id            String   @id @default(cuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  draftId       String   @unique
+  draft         SoapDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  signedBy      String
+  version       Int
+  content       String
+  signedAt      DateTime @default(now())
+
+  @@unique([appointmentId, version])
 }

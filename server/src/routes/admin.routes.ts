@@ -58,7 +58,7 @@ router.get('/overview', async (req: AuthRequest, res: Response): Promise<void> =
       recentAuditLogs,
     });
   } catch (err) {
-    console.error('Error fetching admin overview:', err);
+    console.error('Error fetching admin overview:', { type: err instanceof Error ? err.name : 'Unknown' });
     res.status(500).json({ error: 'Failed to retrieve admin overview' });
   }
 });
@@ -150,7 +150,7 @@ router.patch('/doctors/:id/verification', async (req: AuthRequest, res: Response
 
     res.json({ message: `Doctor ${status.toLowerCase()} successfully`, doctor: result });
   } catch (err) {
-    console.error('Error verifying doctor:', err);
+    console.error('Error verifying doctor:', { type: err instanceof Error ? err.name : 'Unknown' });
     res.status(500).json({ error: 'Failed to process verification' });
   }
 });

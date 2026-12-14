@@ -7,7 +7,7 @@ import { UserRole } from '../../types';
 export const AuthPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { login, register, switchDemoUser } = useAuth();
+  const { login, register, switchDemoUser, demoEnabled } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register'>(
     searchParams.get('mode') === 'register' ? 'register' : 'login'
@@ -88,7 +88,10 @@ export const AuthPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      await switchDemoUser(demoRole);
+      if (!(await switchDemoUser(demoRole))) {
+        setError('Could not start the demo session.');
+        return;
+      }
       if (demoRole === 'PATIENT') navigate('/patient/dashboard');
       else if (demoRole === 'DOCTOR') navigate('/doctor/dashboard');
       else if (demoRole === 'ADMIN') navigate('/admin/overview');
@@ -105,11 +108,11 @@ export const AuthPage: React.FC = () => {
         
         {/* Header Icon & Brand */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-teal-600/30">
+          <div className="w-12 h-12 rounded-lg bg-teal-600 text-white flex items-center justify-center mx-auto shadow-lg ">
             <Activity className="w-7 h-7" />
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            {mode === 'login' ? 'Welcome back to MediConnect' : 'Create your account'}
+          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
+            {mode === 'login' ? 'Sign in to MediConnect' : 'Create your account'}
           </h1>
           <p className="text-xs text-slate-500">
             {mode === 'login'
@@ -119,7 +122,7 @@ export const AuthPage: React.FC = () => {
         </div>
 
         {/* Tab Toggle */}
-        <div className="p-1 rounded-2xl bg-slate-200/70 grid grid-cols-2 text-xs font-semibold">
+        <div className="p-1 rounded-lg bg-slate-200/70 grid grid-cols-2 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
@@ -148,14 +151,14 @@ export const AuthPage: React.FC = () => {
 
         {/* Error notification */}
         {error && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Forms Container */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xl space-y-6">
+        <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-xl space-y-6">
           
           {mode === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4">
@@ -195,7 +198,7 @@ export const AuthPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-600/30 transition-all disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md  transition-all disabled:opacity-50"
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
@@ -355,7 +358,7 @@ export const AuthPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md shadow-teal-600/30 transition-all disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md  transition-all disabled:opacity-50"
               >
                 {loading ? 'Creating account...' : 'Create Account'}
               </button>
@@ -363,8 +366,8 @@ export const AuthPage: React.FC = () => {
           )}
 
           {/* Quick Demo Logins Section */}
-          <div className="pt-4 border-t border-slate-100 space-y-2">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block text-center">
+          {demoEnabled && <div className="pt-4 border-t border-slate-100 space-y-2">
+            <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider block text-center">
               1-Click Instant Demo Login
             </span>
             <div className="grid grid-cols-3 gap-2">
@@ -390,7 +393,7 @@ export const AuthPage: React.FC = () => {
                 🛡️ Admin
               </button>
             </div>
-          </div>
+          </div>}
 
         </div>
 

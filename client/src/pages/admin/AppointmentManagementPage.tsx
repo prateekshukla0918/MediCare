@@ -1,3 +1,4 @@
+import { AppointmentStatusLabel } from '../../features/appointments/AppointmentStatusLabel';
 import React, { useState, useEffect } from 'react';
 import { Calendar, Search, Filter, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -50,12 +51,12 @@ export const AppointmentManagementPage: React.FC = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Appointment Oversight</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Appointment Oversight</h1>
         <p className="text-sm text-slate-600">Platform-wide consultation oversight, scheduling state logs, and conflict investigations.</p>
       </div>
 
       {/* Filter Bar */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
+      <div className="p-4 sm:p-6 rounded-lg bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -90,13 +91,13 @@ export const AppointmentManagementPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-2">Loading appointments...</p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white border border-slate-200 space-y-2">
+        <div className="p-12 text-center rounded-xl bg-white border border-slate-200 space-y-2">
           <Calendar className="w-10 h-10 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">No appointments found</h3>
           <p className="text-xs text-slate-500">No records match the current status filter.</p>
         </div>
       ) : (
-        <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+        <div className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
               <tr>
@@ -122,14 +123,7 @@ export const AppointmentManagementPage: React.FC = () => {
                     <span className="font-semibold text-slate-500">{a.consultationType}</span>
                   </td>
                   <td className="p-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                      a.status === 'CONFIRMED' ? 'bg-teal-50 text-teal-700' :
-                      a.status === 'IN_PROGRESS' ? 'bg-amber-100 text-amber-800' :
-                      a.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' :
-                      'bg-rose-50 text-rose-700'
-                    }`}>
-                      {a.status}
-                    </span>
+                    <AppointmentStatusLabel status={a.status} />
                     {a.cancelReason && (
                       <span className="block text-[10px] text-rose-500 mt-0.5 truncate max-w-xs">
                         {a.cancelReason}

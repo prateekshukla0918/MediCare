@@ -49,7 +49,7 @@ export const DoctorProfilePage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Professional Profile</h1>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Professional Profile</h1>
         <p className="text-sm text-slate-600">Manage your clinical identity, medical council registration, and patient-facing biography.</p>
       </div>
 
@@ -61,15 +61,15 @@ export const DoctorProfilePage: React.FC = () => {
       )}
 
       {/* Verification Status Card */}
-      <div className="p-6 rounded-3xl bg-teal-50/70 border border-teal-200 flex items-center justify-between">
+      <div className="p-6 rounded-xl bg-teal-50/70 border border-teal-200 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center">
+          <div className="w-12 h-12 rounded-lg bg-teal-600 text-white flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-900 text-sm">Clinical Verification Status</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
                 {user?.doctorProfile?.verificationStatus || 'VERIFIED'}
               </span>
             </div>
@@ -81,7 +81,7 @@ export const DoctorProfilePage: React.FC = () => {
       </div>
 
       {/* Form */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-6">
+      <div className="p-6 sm:p-8 rounded-xl bg-white border border-slate-200 shadow-sm space-y-6">
         <h3 className="text-base font-bold text-slate-900">Physician Information</h3>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
